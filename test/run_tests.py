@@ -278,37 +278,38 @@ ok("실시간 구독(records·settlements)", 'ROOT + "/records"' in appjs and 'R
 ok("샌드박스 분리(?sandbox=1)", 'q.get("sandbox") === "1"' in appjs and 'ROOT = ROOT + "/sandbox"' in appjs)
 ok("삭제 전 확인창", "confirm(" in appjs)
 
-# ---------------------------------------------------------------- 9. PWA 분리 · 설치 버튼
-section("9. PWA 분리(게시판 ↔ 도시락) · 설치 버튼 보장")
+# ---------------------------------------------------------------- 9. PWA 정체성 · 설치 버튼
+section("9. PWA 정체성(도시락 단독 저장소) · 설치 버튼 보장")
 
-# 9-1. 매니페스트 정체성 — id · start_url · scope 를 도시락 폴더로 못박는다
+# 9-1. 매니페스트 정체성 — id · start_url · scope 를 /dosirak-board/ 로 못박는다
 mani_d = json.loads(read("manifest.json"))
-eq("도시락 manifest id", mani_d.get("id"), "/grandfirst-board/dosirak/")
-eq("도시락 manifest start_url", mani_d.get("start_url"), "/grandfirst-board/dosirak/")
-eq("도시락 manifest scope", mani_d.get("scope"), "/grandfirst-board/dosirak/")
+eq("도시락 manifest id", mani_d.get("id"), "/dosirak-board/")
+eq("도시락 manifest start_url", mani_d.get("start_url"), "/dosirak-board/")
+eq("도시락 manifest scope", mani_d.get("scope"), "/dosirak-board/")
 ok("도시락 manifest 이름이 게시판과 다름", mani_d.get("name") == "도시락 관리")
+ok("manifest 에 옛 경로(/grandfirst-board) 없음",
+   "/grandfirst-board" not in read("manifest.json"))
 
-# 9-2. 게시판 매니페스트 — 자기 자리(/grandfirst-board/)만 차지한다
-board_mani_path = os.path.join(ROOT, "..", "manifest.json")
-if os.path.exists(board_mani_path):
-    mani_b = json.load(open(board_mani_path, encoding="utf-8"))
-    eq("게시판 manifest id", mani_b.get("id"), "/grandfirst-board/")
-    eq("게시판 manifest start_url", mani_b.get("start_url"), "/grandfirst-board/")
-    eq("게시판 manifest scope", mani_b.get("scope"), "/grandfirst-board/")
-    ok("두 앱의 id 가 서로 다름", mani_b.get("id") != mani_d.get("id"))
-else:
-    ok("게시판 manifest 확인(../manifest.json)", False, board_mani_path)
+# 9-2. 독립 저장소 — 매니페스트 경로와 README 의 서비스 주소가 같은 폴더를 가리킨다
+m_url = re.search(r'https://[\w.-]+\.github\.io(/[^/\s]+/?)', read("README.md"))
+mani_path = mani_d.get("scope") or ""
+ok("매니페스트 경로가 한 단계 폴더(/…/)",
+   bool(re.fullmatch(r"/[^/]+/", mani_path)) and mani_d.get("id") == mani_path
+   and mani_d.get("start_url") == mani_path, mani_path)
+ok("README 서비스 주소와 매니페스트 경로 일치",
+   bool(m_url) and m_url.group(1) == mani_path, (m_url.group(1) if m_url else None, mani_path))
+ok("게시판 앱 매니페스트를 참조하지 않음",
+   "/grandfirst-board/" not in json.dumps(mani_d, ensure_ascii=False))
 
-# 9-3. 게시판 서비스워커는 /dosirak/ 을 절대 가로채지 않는다
-board_sw_path = os.path.join(ROOT, "..", "sw.js")
-if os.path.exists(board_sw_path):
-    bsw = open(board_sw_path, encoding="utf-8").read()
-    ok("게시판 sw.js — /dosirak/ 우회", "dosirak" in bsw and "return;" in bsw)
-    ok("게시판 sw.js — 우회 검사가 respondWith 앞", bsw.find("dosirak") < bsw.find("respondWith"))
-else:
-    ok("게시판 sw.js 확인(../sw.js)", False, board_sw_path)
+# 9-3. 서비스워커·스크립트 경로는 전부 상대 경로(주소가 바뀌어도 그대로 동작)
+sw_src = read("sw.js")
+ok("sw.js — 같은 출처 GET 만 처리", "url.origin !== self.location.origin" in sw_src)
+ok("sw.js — 캐시 없는 패스스루", 'cache: "no-store"' in sw_src)
+ok("index.html — 매니페스트·스크립트 상대 경로",
+   'href="manifest.json"' in html and 'src="core.js' in html and 'src="pwa.js' in html and 'src="app.js' in html)
+ok("index.html 에 옛 경로(/grandfirst-board) 없음", "/grandfirst-board" not in html)
 
-# 9-4. 도시락 서비스워커 등록은 도시락 폴더로 스코프 한정
+# 9-4. 도시락 서비스워커 등록은 자기 폴더로 스코프 한정
 pwa = read("pwa.js")
 ok("pwa.js — 등록 스코프 명시(scope: scope)", "register(swUrl, { scope: scope" in pwa)
 ok("pwa.js — 위치 기준 스코프 계산(new URL", 'new URL("./", W.location.href)' in pwa)
@@ -323,7 +324,7 @@ ok("index.html — beforeinstallprompt 조기 포착", "__DS_BIP__" in html and 
 ok("pwa.js — 조기 포착 이어받기", "W.__DS_BIP__" in pwa)
 ok("pwa.js — 칩은 standalone 이면 숨김", "!state.standalone && !state.installedNow" in pwa)
 ok("pwa.js — 설치 시트 열기", "function openInstallSheet()" in pwa and 'uiOpen("ovInstall")' in pwa)
-ok("pwa.js — 설치 단계·겹침 안내 노출", "installSteps" in pwa and "overlapNote" in pwa)
+ok("pwa.js — 설치 단계·설치 안내 노출", "installSteps" in pwa and "installNote" in pwa)
 ok("app.js — 설치 시트도 스크롤 잠금 목록에 포함", 'ovInstall' in appjs)
 ok("app.js — pwa.js 와 시트 열기 공유(window.DS_UI)", "window.DS_UI" in appjs)
 

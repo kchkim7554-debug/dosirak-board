@@ -2,13 +2,10 @@
 
 경비 근무 중 먹는 도시락(하솜푸드)의 **식수·금액 달력**과 **월별 대금 정산**을
 두 사람(김기춘 · 조명수)이 같은 링크로 함께 보는 앱입니다.
-`dosirak.html`(내 컴퓨터에만 저장되던 파일)을 게시판 관리(`grandfirst-board`)와 같은 방식으로
-**GitHub Pages + Firebase 실시간 DB + PWA(홈 화면 설치·버전 업데이트)** 로 옮긴 것입니다.
+`dosirak.html`(내 컴퓨터에만 저장되던 파일)을 **GitHub Pages + Firebase 실시간 DB + PWA(홈 화면 설치·버전 업데이트)** 로 옮긴 것입니다.
 
-- 서비스: **https://kchkim7554-debug.github.io/grandfirst-board/dosirak/**
-- 저장소: https://github.com/kchkim7554-debug/grandfirst-board (`dosirak/` 폴더)
-  · 앱을 새 저장소로 떼어 내려면 `dosirak-board` 저장소를 만든 뒤 이 폴더만 옮겨 그대로 배포하면 됩니다
-    (Pickle 의 GitHub 연결은 저장소를 새로 만들 권한이 없어 게시판 저장소 안 폴더로 먼저 배포했습니다).
+- 서비스: **https://kchkim7554-debug.github.io/dosirak-board/**
+- 저장소: **https://github.com/kchkim7554-debug/dosirak-board** (이 저장소 하나가 앱 하나)
 - 테스트용(관리자 자동, 실제 데이터와 분리): 같은 주소에 `?sandbox=1`
 
 ## 화면
@@ -39,7 +36,8 @@
 
 ## 데이터 (Firebase Realtime Database)
 
-게시판 관리와 **같은 Firebase 프로젝트**를 쓰되 경로를 나눕니다.
+**앱은 따로 떼어 냈지만 데이터는 그대로입니다** — 게시판 관리와 같은 Firebase 프로젝트
+(`grandfirst-board`)의 같은 경로를 씁니다. 그래서 주소를 옮겨도 지난 기록이 그대로 보입니다.
 이 프로젝트의 접근 규칙이 `/board` 아래만 열어 두고 있어(다른 루트는 `Permission denied`)
 도시락 데이터는 **`/board/dosirak`** 에 둡니다. 게시판 데이터(`/board/notices`, `config` …)와 섞이지 않습니다.
 
@@ -77,26 +75,29 @@
 - `index.html` `<head>` 가 `beforeinstallprompt` 를 **가장 먼저** 잡아 `window.__DS_BIP__` 에 두고, `pwa.js` 가 이어받습니다 — 스크립트가 늦게 떠도 설치 창을 놓치지 않습니다.
 - 설치 시트는 `#ovInstall`(마크업은 `index.html`, 상태·안내는 `pwa.js`). 시트 열기·닫기는 `app.js` 의 `window.DS_UI` 를 그대로 써서 뒤 화면 스크롤 잠금이 한 곳에서 돕니다.
 
-### 게시판 앱과의 분리 (2026-11-28)
+### 전용 저장소로 분리 (2026-11-28)
 
-같은 출처의 `/grandfirst-board/`(게시판)와 `/grandfirst-board/dosirak/`(도시락)을 갈랐습니다.
+처음에는 게시판 저장소 안 폴더(`/grandfirst-board/dosirak/`)에 올렸는데, 두 앱의 설치 범위가
+겹쳐(게시판 앱이 설치돼 있으면 도시락 설치 창이 안 뜸) **독립 저장소로 옮겼습니다.**
 
-- `manifest.json` — `"id": "/grandfirst-board/dosirak/"`, `"start_url"`·`"scope"` 도 같은 **절대 경로**.
-- `sw.js` — `pwa.js` 가 `navigator.serviceWorker.register("<도시락 폴더>/sw.js", { scope: "<도시락 폴더>/" })` 로 **도시락 폴더 안에만** 스코프를 잡습니다(위치 기준 계산이라 로컬 미리보기에서도 동작, 실패하면 상대 경로 등록으로 대체). 게시판 워커(`/grandfirst-board/`)는 `sw.js` 의 fetch 핸들러에서 `/dosirak/` 요청을 건너뜁니다.
-- **남는 제약** — 스코프가 경로 접두어라 두 앱 스코프는 여전히 겹칩니다(중첩). 크롬은 **게시판 앱이 설치돼 있으면 도시락의 설치 창을 띄우지 않습니다.** 그래서 설치 시트에 그 경우의 안내를 넣었고, 완전히 갈라 설치하려면 도시락을 별도 저장소(`…github.io/dosirak-board/`)로 옮겨야 합니다(작업 사본 `/workspace/dosirak-app/` 준비됨).
+- 주소: `https://kchkim7554-debug.github.io/grandfirst-board/dosirak/` → **`https://kchkim7554-debug.github.io/dosirak-board/`**
+- `manifest.json` — `"id"` · `"start_url"` · `"scope"` 모두 **`/dosirak-board/`**. 게시판(`/grandfirst-board/`)과 범위가 겹치지 않아 설치 창이 그대로 뜹니다.
+- `sw.js` — `pwa.js` 가 `navigator.serviceWorker.register("<이 폴더>/sw.js", { scope: "<이 폴더>/" })` 로 **자기 폴더 안에만** 스코프를 잡습니다(페이지 위치 기준 계산이라 로컬 미리보기에서도 동작, 실패하면 상대 경로 등록으로 대체).
+- 예전 주소로 설치해 둔 앱이 홈 화면에 남아 있으면 **별개 앱**으로 설치됩니다 — 새 아이콘(`dosirak-board`)으로 열면 되고, 예전 아이콘은 지워도 됩니다.
+- 옛 주소(`/grandfirst-board/dosirak/`)는 지우지 않고 그대로 두었습니다(같은 데이터를 보므로 열어도 최신 기록이 보입니다).
 
 ## 배포하기 (버전 올리기)
 
-1. `index.html` 의 `DS_APP_VERSION`, `sw.js` 의 `VERSION`, `version.json` 의 `version`,
-   `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128b`).
-2. `python3 test/run_tests.py` → 172개 항목 통과 확인.
+1. `index.html` 의 `DS_APP_VERSION` 과 `?v=`, `pwa.js` 의 `FALLBACK_VERSION`, `sw.js` 의 `VERSION`,
+   `version.json` 의 `version`, `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128e`).
+2. `python3 test/run_tests.py` → 174개 항목 통과 확인.
 3. `git add -A && git commit -m "…" && git push`
-4. GitHub Pages(`main` 브랜치 `/root`)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
+4. GitHub Pages(`main` 브랜치 `/root`, Actions 빌드)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
 
 ## 검사
 
 ```bash
-python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 172개
+python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 174개
 DOSIRAK_PW='…' python3 test/run_tests.py    # 암호 해시 대조까지(평문은 저장하지 않음)
 python3 seed_dosirak.py --dry    # 초기 데이터 미리보기
 python3 icons/gen_icons.py       # 아이콘 다시 그리기
@@ -104,6 +105,7 @@ python3 icons/gen_icons.py       # 아이콘 다시 그리기
 
 실제 화면 검증은 `test/verify_ui.py`(Playwright, 390×844 모바일 뷰포트)로 했습니다 —
 한 화면에 들어오는지, 정산 목록·등록·사진 팝업, 관리자 잠금/해제, 설치·업데이트 배너까지 확인합니다.
+배포 주소 자체는 `test/verify_live.py` 로 확인합니다(실데이터 11월 46식 379,500원, 저장은 하지 않음).
 
 ## 파일
 
@@ -115,4 +117,4 @@ python3 icons/gen_icons.py       # 아이콘 다시 그리기
 | `pwa.js` / `sw.js` / `manifest.json` / `version.json` | 설치·업데이트 |
 | `icons/` | 앱 아이콘 — 게시판 관리와 같은 어두운 네이비 톤 + 도시락 통 심볼 + '도시락 / 관리' 글씨, `gen_icons.py` 로 생성 |
 | `seed_dosirak.py` | 10·11월 식수 초기 데이터 |
-| `test/` | 단위 테스트 · 화면 검증 |
+| `test/` | 단위 테스트 · 화면 검증 · 배포 주소 검증 |

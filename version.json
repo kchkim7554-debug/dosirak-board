@@ -1,6 +1,6 @@
 {
-  "version": "20261128c",
-  "label": "v2026.11.28c",
+  "version": "20261128d",
+  "label": "v2026.11.28d",
   "released": "2026-11-28",
-  "notes": "게시판 앱과 완전 분리 — 매니페스트에 id·start_url·scope 를 /grandfirst-board/dosirak/ 로 명시하고, 서비스워커도 도시락 폴더 안으로만 스코프를 좁혔습니다(게시판 워커는 /dosirak/ 요청을 건드리지 않음). 설치 버튼을 상단 헤더에 상시 노출(📲 설치) — 브라우저가 설치 창을 늦게 주거나 아예 주지 않아도 설치 안내를 바로 열 수 있고, 앱으로 실행 중일 때는 보이지 않습니다"
+  "notes": "게시판 저장소에서 독립 — 전용 주소 https://kchkim7554-debug.github.io/dosirak-board/ 로 옮겼습니다. 매니페스트 id·start_url·scope 를 /dosirak-board/ 로 두어 게시판 앱과 주소가 겹치지 않고, 설치 창도 그대로 뜹니다. 예전 주소(grandfirst-board/dosirak)에 설치해 둔 앱과는 별개 앱으로 설치됩니다. 달력·정산·거래명세서 사진·관리자 권한·업데이트 배너는 그대로입니다"
 }

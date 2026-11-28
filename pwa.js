@@ -20,7 +20,7 @@
   "use strict";
 
   var W = (typeof window !== "undefined") ? window : globalThis;
-  var FALLBACK_VERSION = "20261128c";
+  var FALLBACK_VERSION = "20261128d";
 
   /* ------------------------------------------------------------------
      순수 함수 — DOM 없이도 검사할 수 있는 부분
@@ -71,13 +71,15 @@
     return ["브라우저 메뉴를 엽니다", "‘앱 설치’ 또는 ‘홈 화면에 추가’를 고릅니다"];
   }
 
-  /* 게시판 앱과 주소가 겹칠 때의 안내 — 설치 창이 안 뜨는 실제 이유 */
-  function overlapNote(platform, standalone) {
+  /* 설치 시트 맨 아래 한 줄 — 이 앱은 자기 주소(dosirak-board)를 쓰므로 게시판 앱과
+     겹치지 않는다. 예전 주소(grandfirst-board/dosirak)로 설치해 둔 앱이 남아 있으면
+     그것과는 별개 앱으로 설치된다는 것만 알려 준다. */
+  function installNote(platform, standalone) {
     if (standalone) return "";
     if (platform === "ios") return "";
-    return "이미 설치된 ‘게시판 관리’ 앱과 주소가 겹치면 크롬이 설치 창을 띄우지 않을 수 있습니다. " +
-      "‘앱 설치’ 대신 ‘게시판 관리에서 열기’만 보이면 그 경우입니다 — 스마트에게 " +
-      "‘도시락 앱 따로 설치되게 해줘’라고 말해 주세요.";
+    return "이 앱은 dosirak-board 주소를 따로 쓰기 때문에 게시판 관리와 겹치지 않습니다 — " +
+      "설치 창이 그대로 뜹니다. 예전 주소(grandfirst-board/dosirak)로 설치해 둔 ‘도시락 관리’가 " +
+      "홈 화면에 남아 있으면, 이 앱은 그것과 별개로 설치되니 새 아이콘으로 열어 주세요.";
   }
 
   /* 설치 상태: installed(이미 앱으로 실행 중) · ready(버튼 한 번) · guide(안내만) */
@@ -144,7 +146,7 @@
     platformOf: platformOf,
     installGuide: installGuide,
     installSteps: installSteps,
-    overlapNote: overlapNote,
+    installNote: installNote,
     installMode: installMode,
     bannerHTML: bannerHTML,
     settingsHTML: settingsHTML
@@ -305,7 +307,7 @@
     }
     var note = doc.getElementById("instNote");
     if (note) {
-      var t = overlapNote(state.platform, state.standalone);
+      var t = installNote(state.platform, state.standalone);
       if (note.textContent !== t) note.textContent = t;
       note.hidden = !t;
     }
@@ -441,14 +443,14 @@
   function startSW() {
     if (!("serviceWorker" in nav) || !nav.serviceWorker || typeof nav.serviceWorker.register !== "function") return;
 
-    /* 도시락 폴더(/grandfirst-board/dosirak/) 안으로만 스코프를 좁힌다.
-       게시판 워커는 /grandfirst-board/ 전체를 덮으므로, 같은 출처의 두 앱이
-       서로의 요청을 가로채지 않도록 등록 스코프를 명시한다(로컬 미리보기에서도 동작). */
+    /* 이 앱의 폴더(/dosirak-board/) 안으로만 스코프를 좁힌다.
+       페이지 위치를 기준으로 계산하므로 새 저장소(…github.io/dosirak-board/)에서도
+       로컬 미리보기(127.0.0.1)에서도 같은 코드가 그대로 동작한다. */
     var scope = "./";
     var swUrl = "sw.js";
     try {
       var here = new URL("./", W.location.href);
-      scope = here.pathname;                 /* 예: /grandfirst-board/dosirak/ */
+      scope = here.pathname;                 /* 예: /dosirak-board/ */
       swUrl = scope + "sw.js";
     } catch (e) {}
 

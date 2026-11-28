@@ -199,8 +199,8 @@ def main():
         vpath = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "version.json")
         orig = open(vpath, encoding="utf-8").read()
         data = json.loads(orig)
-        data["version"] = "20261128d"      # 지금 버전보다 한 단계 위(가짜 새 버전)
-        data["label"] = "v2026.11.28d"
+        data["version"] = "20261128e"      # 지금 버전보다 한 단계 위(가짜 새 버전)
+        data["label"] = "v2026.11.28e"
         open(vpath, "w", encoding="utf-8").write(json.dumps(data, ensure_ascii=False, indent=2))
         try:
             page2 = ctx.new_page()
