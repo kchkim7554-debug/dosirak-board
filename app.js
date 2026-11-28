@@ -716,7 +716,7 @@ var App = (function () {
     return '<article class="inf-card" data-id="' + esc(it.id) + '">' +
       '<button class="inf-open" data-act="info-open" data-id="' + esc(it.id) + '">' +
       (it.img
-        ? '<img class="inf-thumb" src="' + it.img + '" alt="' + esc(it.title) + '" loading="lazy">'
+        ? '<img class="inf-thumb" src="' + it.img + '" alt="" loading="lazy">'
         : '<span class="inf-thumb none"><svg class="ic"><use href="#i-image"/></svg></span>') +
       '<span class="inf-body">' +
       '<span class="inf-t">' + esc(it.title) + "</span>" +
