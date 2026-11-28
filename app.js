@@ -748,7 +748,7 @@ var App = (function () {
       return;
     }
     var sub = [C.infoWhen(it), it.cat].filter(Boolean).join(" · ");
-    var desc = it.desc ? (it.desc.length > 90 ? it.desc.slice(0, 90) + "…" : it.desc) : "";
+    var desc = it.desc ? (it.desc.length > 60 ? it.desc.slice(0, 60) + "…" : it.desc) : "";
     $("lbImg").src = it.img;
     $("lbImg").classList.remove("zoom");
     $("lbZoom").textContent = "확대";
