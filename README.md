@@ -90,14 +90,14 @@
 
 1. `index.html` 의 `DS_APP_VERSION` 과 `?v=`, `pwa.js` 의 `FALLBACK_VERSION`, `sw.js` 의 `VERSION`,
    `version.json` 의 `version`, `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128e`).
-2. `python3 test/run_tests.py` → 174개 항목 통과 확인.
+2. `python3 test/run_tests.py` → 176개 항목 통과 확인.
 3. `git add -A && git commit -m "…" && git push`
 4. GitHub Pages(`main` 브랜치 `/root`, Actions 빌드)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
 
 ## 검사
 
 ```bash
-python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 174개
+python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 176개
 DOSIRAK_PW='…' python3 test/run_tests.py    # 암호 해시 대조까지(평문은 저장하지 않음)
 python3 seed_dosirak.py --dry    # 초기 데이터 미리보기
 python3 icons/gen_icons.py       # 아이콘 다시 그리기

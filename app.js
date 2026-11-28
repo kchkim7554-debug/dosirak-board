@@ -431,11 +431,10 @@ var App = (function () {
       var st = C.monthStats(S.records, ym);
       html += '<div class="st-row" data-ym="' + ym + '">';
 
-      /* 년월 */
+      /* 년월 — 년월 + 총 식수·총액 두 줄만 (개인 금액은 넣지 않는다) */
       html += '<button class="st-c" data-act="st-edit" data-ym="' + ym + '">' +
         '<span class="st-ym">' + C.ymLabel(ym) + "</span>" +
         '<span class="st-meals">' + st.meals + "식 · " + C.won(st.amount) + "원</span>" +
-        (st.byPerson["조명수"].amount ? '<span class="st-mine">조명수 ' + C.won(st.byPerson["조명수"].amount) + "원</span>" : "") +
         "</button>";
 
       /* 거래명세서 · 현금영수증 */
@@ -520,7 +519,7 @@ var App = (function () {
         }).join("") + "</div></div>";
     }
     html += '<div class="fld"><label>' + (e.isNew ? "이 달 정산 내용" : "년월") + '</label><div class="sumline" style="margin:0">' +
-      C.ymLabel(e.ym) + " · " + st.meals + "식 " + C.won(st.amount) + "원 · 조명수 " + C.won(st.byPerson["조명수"].amount) + "원</div></div>";
+      C.ymLabel(e.ym) + " · " + st.meals + "식 " + C.won(st.amount) + "원</div></div>";
     html += upBlock("invoice", "거래명세서 사진", e.invoiceImg, e.invoiceAt);
     html += '<div class="row2">' +
       '<div class="fld"><label>수신일</label><input type="date" class="in" id="stECollect" value="' + esc(e.collectDate) + '"></div>' +

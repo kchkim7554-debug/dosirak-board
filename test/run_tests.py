@@ -263,6 +263,14 @@ ok("관리자만 식수 추가", "function addMeal()" in appjs and 'if (!S.admin
 ok("관리자만 삭제", 'if (!S.admin) { toast("관리자만 삭제할 수 있습니다")' in appjs)
 ok("관리자만 정산 저장", 'if (!S.admin) { toast("관리자만 저장할 수 있습니다")' in appjs)
 ok("정산 표 헤더 5컬럼", all(('>' + h + '<') in appjs for h in ["년월", "거래명세서", "수신일", "대금송금일", "현금영수증"]))
+ok("정산 표 옛 '조명수만' 클래스(st-mine) 제거",
+   "st-mine" not in appjs and "st-mine" not in html)
+_cell = re.search(r'/\* 년월[^\n]*\*/\n(.*?)"</button>";', appjs, re.S)
+ok("정산 표 년월 칸 = 2줄(년월 + 총 식수·총액)만, 개인 금액 없음",
+   bool(_cell) and _cell.group(1).count("st-ym") == 1 and _cell.group(1).count("st-meals") == 1
+   and "김기춘" not in _cell.group(1) and "조명수" not in _cell.group(1)
+   and "st-p" not in _cell.group(1),
+   _cell.group(1) if _cell else "년월 칸 블록을 찾지 못함")
 ok("'수금' 옛 표기가 화면에 남지 않음(수신일로 통일)",
    ("수금" not in appjs) and ("수금" not in html) and ("수금" not in read("core.js")))
 ok("정산 시트 라벨도 수신일", '<label>수신일</label>' in appjs)
