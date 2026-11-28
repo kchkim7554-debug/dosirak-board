@@ -5,8 +5,10 @@
 `dosirak.html`(내 컴퓨터에만 저장되던 파일)을 게시판 관리(`grandfirst-board`)와 같은 방식으로
 **GitHub Pages + Firebase 실시간 DB + PWA(홈 화면 설치·버전 업데이트)** 로 옮긴 것입니다.
 
-- 서비스: https://kchkim7554-debug.github.io/dosirak-board/
-- 저장소: https://github.com/kchkim7554-debug/dosirak-board
+- 서비스: **https://kchkim7554-debug.github.io/grandfirst-board/dosirak/**
+- 저장소: https://github.com/kchkim7554-debug/grandfirst-board (`dosirak/` 폴더)
+  · 앱을 새 저장소로 떼어 내려면 `dosirak-board` 저장소를 만든 뒤 이 폴더만 옮겨 그대로 배포하면 됩니다
+    (Pickle 의 GitHub 연결은 저장소를 새로 만들 권한이 없어 게시판 저장소 안 폴더로 먼저 배포했습니다).
 - 테스트용(관리자 자동, 실제 데이터와 분리): 같은 주소에 `?sandbox=1`
 
 ## 화면
@@ -14,8 +16,8 @@
 | 화면 | 내용 |
 |---|---|
 | 달력(첫 화면) | 상단 `총 식수 / 총 금액` → 김기춘·조명수 각 식수·금액 → **월말 예상 표** → 달력(일~토, 날짜별 금액) → 하단 버튼 `김기춘 리스트` · `조명수 리스트` · `총 리스트` · **`거래명세서, 도시락대금 정산 결과`** |
-| 도시락 대금 정산 | **월별 행 목록(최신 월이 위)** — 컬럼 `년월 · 거래명세서 · 수금일 · 대금송금일 · 현금영수증`. 년월 칸에 그 달 `식수 · 금액 · 조명수 몫`을 함께 적어 송금 금액을 바로 알 수 있게 했습니다. 사진 칸을 누르면 **사진 팝업**(확대/맞추기), 관리자는 빈 칸(＋)을 눌러 등록·수정 |
-| 정산 등록(관리자) | 년월 · 거래명세서 사진(촬영/앨범) · 수금일 · 대금송금일 · 현금영수증 사진 · 메모. 사진은 **긴 변 1200px·JPEG 0.72로 줄여** Firebase RTDB에 base64로 저장(별도 Storage 설정 불필요). 거래명세서를 올리면 **수금일이 오늘로 자동 기록** |
+| 도시락 대금 정산 | **월별 행 목록(최신 월이 위)** — 컬럼 `년월 · 거래명세서 · 수신일 · 대금송금일 · 현금영수증`. 년월 칸에 그 달 `식수 · 금액 · 조명수 몫`을 함께 적어 송금 금액을 바로 알 수 있게 했습니다. 사진 칸을 누르면 **사진 팝업**(확대/맞추기), 관리자는 빈 칸(＋)을 눌러 등록·수정 |
+| 정산 등록(관리자) | 년월 · 거래명세서 사진(촬영/앨범) · 수신일 · 대금송금일 · 현금영수증 사진 · 메모. 사진은 **긴 변 1200px·JPEG 0.72로 줄여** Firebase RTDB에 base64로 저장(별도 Storage 설정 불필요). 거래명세서를 올리면 **수신일이 오늘로 자동 기록** |
 | 리스트 | 김기춘/조명수/총 리스트 — 관리자는 행마다 삭제, 조회자는 보기만 |
 | 식수 추가(관리자) | 달력 칸이나 ＋ 버튼 → 날짜·이름·중식/석식·단가, 그날 등록 내역 확인·삭제 |
 
@@ -65,18 +67,36 @@
 - 아이폰 사파리·카톡 인앱브라우저처럼 설치 창을 못 띄우는 곳에서는 설정 시트에 한 줄 안내가 나옵니다.
 - 시트·팝업이 열리면 뒤 화면 스크롤을 잠급니다(`html.lock/body.lock`).
 
+### 상단 `📲 설치` 칩 — 설치 창이 안 뜰 때도 (2026-11-28)
+
+사용자 제보 **"설치 안보이던데?"** 로 설치 입구를 화면 상단에 상시 노출했습니다.
+
+- 상단바 오른쪽(관리자 칩 왼쪽)의 **`📲 설치`** 칩을 누르면 **앱 설치 시트**가 열립니다 —
+  설치 가능하면 `[📲 앱 설치]` 한 번으로 크롬 설치 창, 아니면 기기별 단계 안내(아이폰/안드로이드/인앱브라우저).
+- 앱으로 설치돼 **standalone** 으로 실행 중이면 칩은 보이지 않습니다(`state.standalone`). 방금 설치를 마친 경우(`appinstalled`)에도 숨깁니다.
+- `index.html` `<head>` 가 `beforeinstallprompt` 를 **가장 먼저** 잡아 `window.__DS_BIP__` 에 두고, `pwa.js` 가 이어받습니다 — 스크립트가 늦게 떠도 설치 창을 놓치지 않습니다.
+- 설치 시트는 `#ovInstall`(마크업은 `index.html`, 상태·안내는 `pwa.js`). 시트 열기·닫기는 `app.js` 의 `window.DS_UI` 를 그대로 써서 뒤 화면 스크롤 잠금이 한 곳에서 돕니다.
+
+### 게시판 앱과의 분리 (2026-11-28)
+
+같은 출처의 `/grandfirst-board/`(게시판)와 `/grandfirst-board/dosirak/`(도시락)을 갈랐습니다.
+
+- `manifest.json` — `"id": "/grandfirst-board/dosirak/"`, `"start_url"`·`"scope"` 도 같은 **절대 경로**.
+- `sw.js` — `pwa.js` 가 `navigator.serviceWorker.register("<도시락 폴더>/sw.js", { scope: "<도시락 폴더>/" })` 로 **도시락 폴더 안에만** 스코프를 잡습니다(위치 기준 계산이라 로컬 미리보기에서도 동작, 실패하면 상대 경로 등록으로 대체). 게시판 워커(`/grandfirst-board/`)는 `sw.js` 의 fetch 핸들러에서 `/dosirak/` 요청을 건너뜁니다.
+- **남는 제약** — 스코프가 경로 접두어라 두 앱 스코프는 여전히 겹칩니다(중첩). 크롬은 **게시판 앱이 설치돼 있으면 도시락의 설치 창을 띄우지 않습니다.** 그래서 설치 시트에 그 경우의 안내를 넣었고, 완전히 갈라 설치하려면 도시락을 별도 저장소(`…github.io/dosirak-board/`)로 옮겨야 합니다(작업 사본 `/workspace/dosirak-app/` 준비됨).
+
 ## 배포하기 (버전 올리기)
 
 1. `index.html` 의 `DS_APP_VERSION`, `sw.js` 의 `VERSION`, `version.json` 의 `version`,
    `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128b`).
-2. `python3 test/run_tests.py` → 144개 항목 통과 확인.
+2. `python3 test/run_tests.py` → 172개 항목 통과 확인.
 3. `git add -A && git commit -m "…" && git push`
 4. GitHub Pages(`main` 브랜치 `/root`)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
 
 ## 검사
 
 ```bash
-python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 144개
+python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 172개
 DOSIRAK_PW='…' python3 test/run_tests.py    # 암호 해시 대조까지(평문은 저장하지 않음)
 python3 seed_dosirak.py --dry    # 초기 데이터 미리보기
 python3 icons/gen_icons.py       # 아이콘 다시 그리기
@@ -93,6 +113,6 @@ python3 icons/gen_icons.py       # 아이콘 다시 그리기
 | `core.js` | 순수 계산(집계·월말 예상·정산 행) — 테스트가 이 파일만 돌린다 |
 | `app.js` | 화면 렌더 · Firebase 실시간 동기화 · 관리자 인증 · 사진 압축 |
 | `pwa.js` / `sw.js` / `manifest.json` / `version.json` | 설치·업데이트 |
-| `icons/` | 앱 아이콘(도시락통) — `gen_icons.py` 로 생성 |
+| `icons/` | 앱 아이콘 — 게시판 관리와 같은 어두운 네이비 톤 + 도시락 통 심볼 + '도시락 / 관리' 글씨, `gen_icons.py` 로 생성 |
 | `seed_dosirak.py` | 10·11월 식수 초기 데이터 |
 | `test/` | 단위 테스트 · 화면 검증 |

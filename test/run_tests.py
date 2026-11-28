@@ -156,7 +156,7 @@ row = {"collectDate": "2026.12.02", "remitDate": "2026-12-03",
        "invoice": {"img": "data:image/jpeg;base64,AAA", "at": "2026-12-02T01:00:00Z", "by": "Admin"},
        "receipt": {"img": "data:image/jpeg;base64,BBB", "at": "2026-12-03T01:00:00Z"}}
 eq("settleRow 년월", ctx.eval("C.settleRow('2026-11',%s).ym" % json.dumps(row)), "2026-11")
-eq("settleRow 수금일 정규화", ctx.eval("C.settleRow('2026-11',%s).collectDate" % json.dumps(row)), "2026-12-02")
+eq("settleRow 수신일 정규화", ctx.eval("C.settleRow('2026-11',%s).collectDate" % json.dumps(row)), "2026-12-02")
 eq("settleRow 사진 있음", ctx.eval("C.settleRow('2026-11',%s).hasInvoice" % json.dumps(row)), True)
 eq("settleRow 현금영수증 있음", ctx.eval("C.settleRow('2026-11',%s).hasReceipt" % json.dumps(row)), True)
 eq("옛 형식(문자열) 사진도 읽기", ctx.eval("C.settleRow('2026-11',{invoice:'data:image/png;base64,ZZZ'}).invoiceImg"), "data:image/png;base64,ZZZ")
@@ -192,6 +192,8 @@ ok("조명수 리스트 버튼", 'data-mode="cho"' in html and "조명수 리스
 ok("총 리스트 버튼", 'data-mode="total"' in html and "총 리스트" in html)
 ok("정산 버튼 문구", "거래명세서, 도시락대금 정산 결과" in html)
 ok("정산 화면 제목", "도시락 대금 정산" in html)
+ok("내역 추가 시트 순서 — 날짜 → 선택 날짜 등록 내역 → 입력 폼(이름·구분·단가)",
+   html.index('id="mDate"') < html.index('id="mExisting"') < html.index('id="mPerson"') < html.index('id="mPrice"'))
 ok("정산 표 그리드 5칸", "grid-template-columns:26% 18% 20% 20% 16%" in html)
 ok("모달 스크롤 잠금 CSS", "html.lock,body.lock{overflow:hidden" in html)
 ok("PWA 배너 CSS", ".pwap{" in html and ".pwaset{" in html)
@@ -260,17 +262,70 @@ ok("pwa.js 문법", syntax_ok(read("pwa.js"), "pwa.js"))
 ok("관리자만 식수 추가", "function addMeal()" in appjs and 'if (!S.admin) { toast("관리자만 기록할 수 있습니다")' in appjs)
 ok("관리자만 삭제", 'if (!S.admin) { toast("관리자만 삭제할 수 있습니다")' in appjs)
 ok("관리자만 정산 저장", 'if (!S.admin) { toast("관리자만 저장할 수 있습니다")' in appjs)
-ok("정산 표 헤더 5컬럼", all(('>' + h + '<') in appjs for h in ["년월", "거래명세서", "수금일", "대금송금일", "현금영수증"]))
+ok("정산 표 헤더 5컬럼", all(('>' + h + '<') in appjs for h in ["년월", "거래명세서", "수신일", "대금송금일", "현금영수증"]))
+ok("'수금' 옛 표기가 화면에 남지 않음(수신일로 통일)",
+   ("수금" not in appjs) and ("수금" not in html) and ("수금" not in read("core.js")))
+ok("정산 시트 라벨도 수신일", '<label>수신일</label>' in appjs)
+ok("상단 안내 문구 수신·송금일", "수신·송금일" in html)
 ok("사진 업로드 input(거래명세서·현금영수증)", 'id="fileInvoice"' in appjs and 'id="fileReceipt"' in appjs)
 ok("행별 월 목록(최신 먼저)", "C.monthList(S.records, S.settles)" in appjs and "months.forEach" in appjs)
 ok("일반 사용자 사진 보기 허용", 'else if (act === "st-doc")' in appjs)
 ok("일반 사용자 정산 수정은 안내만", 'if (S.admin) openSettleSheet(ym); else toast("관리자만 등록·수정할 수 있습니다")' in appjs)
 ok("일반 사용자 날짜 탭은 조회", 'if (S.admin) openMealSheet(d); else openList(null, d);' in appjs)
-ok("수금일 자동 기록", 'if (e.invoiceImg && !collect) collect = todayStr();' in appjs)
+ok("수신일 자동 기록", 'if (e.invoiceImg && !collect) collect = todayStr();' in appjs)
 ok("사진 리사이즈(1200px, q0.72)", "readImage(file, 1200, 0.72)" in appjs)
 ok("실시간 구독(records·settlements)", 'ROOT + "/records"' in appjs and 'ROOT + "/settlements"' in appjs)
 ok("샌드박스 분리(?sandbox=1)", 'q.get("sandbox") === "1"' in appjs and 'ROOT = ROOT + "/sandbox"' in appjs)
 ok("삭제 전 확인창", "confirm(" in appjs)
+
+# ---------------------------------------------------------------- 9. PWA 분리 · 설치 버튼
+section("9. PWA 분리(게시판 ↔ 도시락) · 설치 버튼 보장")
+
+# 9-1. 매니페스트 정체성 — id · start_url · scope 를 도시락 폴더로 못박는다
+mani_d = json.loads(read("manifest.json"))
+eq("도시락 manifest id", mani_d.get("id"), "/grandfirst-board/dosirak/")
+eq("도시락 manifest start_url", mani_d.get("start_url"), "/grandfirst-board/dosirak/")
+eq("도시락 manifest scope", mani_d.get("scope"), "/grandfirst-board/dosirak/")
+ok("도시락 manifest 이름이 게시판과 다름", mani_d.get("name") == "도시락 관리")
+
+# 9-2. 게시판 매니페스트 — 자기 자리(/grandfirst-board/)만 차지한다
+board_mani_path = os.path.join(ROOT, "..", "manifest.json")
+if os.path.exists(board_mani_path):
+    mani_b = json.load(open(board_mani_path, encoding="utf-8"))
+    eq("게시판 manifest id", mani_b.get("id"), "/grandfirst-board/")
+    eq("게시판 manifest start_url", mani_b.get("start_url"), "/grandfirst-board/")
+    eq("게시판 manifest scope", mani_b.get("scope"), "/grandfirst-board/")
+    ok("두 앱의 id 가 서로 다름", mani_b.get("id") != mani_d.get("id"))
+else:
+    ok("게시판 manifest 확인(../manifest.json)", False, board_mani_path)
+
+# 9-3. 게시판 서비스워커는 /dosirak/ 을 절대 가로채지 않는다
+board_sw_path = os.path.join(ROOT, "..", "sw.js")
+if os.path.exists(board_sw_path):
+    bsw = open(board_sw_path, encoding="utf-8").read()
+    ok("게시판 sw.js — /dosirak/ 우회", "dosirak" in bsw and "return;" in bsw)
+    ok("게시판 sw.js — 우회 검사가 respondWith 앞", bsw.find("dosirak") < bsw.find("respondWith"))
+else:
+    ok("게시판 sw.js 확인(../sw.js)", False, board_sw_path)
+
+# 9-4. 도시락 서비스워커 등록은 도시락 폴더로 스코프 한정
+pwa = read("pwa.js")
+ok("pwa.js — 등록 스코프 명시(scope: scope)", "register(swUrl, { scope: scope" in pwa)
+ok("pwa.js — 위치 기준 스코프 계산(new URL", 'new URL("./", W.location.href)' in pwa)
+ok("pwa.js — 스코프 등록 실패 시 상대 등록 대체", 'register("sw.js", { scope: "./"' in pwa)
+ok("pwa.js — 게시판 워커와 무관하게 자기 워커만", 'swUrl = scope + "sw.js"' in pwa)
+
+# 9-5. 설치 버튼 보장 — 상단 칩 + 설치 시트 + 조기 포착
+ok("index.html — 상단 [📲 설치] 칩", 'id="instChip"' in html and 'instchip' in html)
+ok("index.html — 설치 시트", 'id="ovInstall"' in html and 'id="instGo"' in html and 'id="instGuide"' in html)
+ok("index.html — 설치 시트 단계 안내 자리", 'id="instSteps"' in html and 'id="instNote"' in html)
+ok("index.html — beforeinstallprompt 조기 포착", "__DS_BIP__" in html and html.find("__DS_BIP__") < html.find('<script src="pwa.js'))
+ok("pwa.js — 조기 포착 이어받기", "W.__DS_BIP__" in pwa)
+ok("pwa.js — 칩은 standalone 이면 숨김", "!state.standalone && !state.installedNow" in pwa)
+ok("pwa.js — 설치 시트 열기", "function openInstallSheet()" in pwa and 'uiOpen("ovInstall")' in pwa)
+ok("pwa.js — 설치 단계·겹침 안내 노출", "installSteps" in pwa and "overlapNote" in pwa)
+ok("app.js — 설치 시트도 스크롤 잠금 목록에 포함", 'ovInstall' in appjs)
+ok("app.js — pwa.js 와 시트 열기 공유(window.DS_UI)", "window.DS_UI" in appjs)
 
 # ---------------------------------------------------------------- 9. swift: 합계
 print("\n" + "=" * 62)

@@ -3,12 +3,12 @@
    🍱 도시락 관리 — 화면 · Firebase 실시간 동기화 · 관리자 권한
    ---------------------------------------------------------------------
    저장 위치(Firebase RTDB, grandfirst-board 와 같은 프로젝트):
-     /dosirak_app/records/{id}      {date, person, mealType, price, at, by}
-     /dosirak_app/settlements/{ym}  {collectDate, remitDate, invoice:{img,at,by}, receipt:{…}}
-     /dosirak_app/config            {pinHash}
+     /board/dosirak/records/{id}       {date, person, mealType, price, at, by}
+     /board/dosirak/settlements/{ym}   {collectDate, remitDate, memo, invoice:{img,at,by}, receipt:{…}}
+     /board/dosirak/config             {pinHash}
    · 일반(조회) 사용자: 달력 · 리스트 · 월말 예상 · 정산 표 · 사진 팝업만
    · 관리자(암호): 식수 추가/삭제 + 정산 등록·수정 까지
-   · 주소에 ?sandbox=1 을 붙이면 /dosirak_app/sandbox 로 따로 저장하고 관리자로 열린다
+   · 주소에 ?sandbox=1 을 붙이면 /board/dosirak/sandbox 로 따로 저장하고 관리자로 열린다
      (배포 전 점검·시연용 — 실제 데이터와 섞이지 않는다)
    ===================================================================== */
 var App = (function () {
@@ -75,7 +75,7 @@ var App = (function () {
   var LOCK = { on: false, y: 0 };
   function syncLock() {
     var open = false;
-    ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "lightbox"].forEach(function (id) {
+    ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
       var el = $(id);
       if (el && !el.hidden) open = true;
     });
@@ -424,7 +424,7 @@ var App = (function () {
     if (!box) return;
     var months = settleMonths();
     var html = '<div class="st-row hd">' +
-      "<div>년월</div><div>거래명세서</div><div>수금일</div><div>대금송금일</div><div>현금영수증</div></div>";
+      "<div>년월</div><div>거래명세서</div><div>수신일</div><div>대금송금일</div><div>현금영수증</div></div>";
 
     months.forEach(function (ym) {
       var row = C.settleRow(ym, S.settles[ym]);
@@ -440,7 +440,7 @@ var App = (function () {
 
       /* 거래명세서 · 현금영수증 */
       html += docCell(ym, "invoice", row.invoiceImg);
-      /* 수금일 · 대금송금일 */
+      /* 수신일 · 대금송금일 */
       html += dateCell(ym, row.collectDate);
       html += dateCell(ym, row.remitDate, true);
       html += docCell(ym, "receipt", row.receiptImg);
@@ -481,33 +481,30 @@ var App = (function () {
   function openSettleSheet(ym) {
     if (!S.admin) { withAdmin(function () { openSettleSheet(ym); }); return; }
     var isNew = !ym;
+    var cand = null;
     if (isNew) {
+      /* 아직 정산 행이 없는 달만 후보로 — 기본값은 '이번 달 다음 달' */
       var have = {};
       C.monthList(S.records, S.settles).forEach(function (k) { have[k] = 1; });
-      var cand = [];
+      cand = [];
       var base = C.monthList(S.records, S.settles)[0] || curYm();
-      for (var i = 1; i <= 6; i++) {
+      for (var i = 1; i <= 8; i++) {
         var k = C.shiftYm(base, i);
-        if (!have[k]) cand.push(k);
+        if (!have[k] && cand.indexOf(k) < 0) cand.push(k);
       }
-      var now2 = curYm();
-      for (var j = -3; j <= 3; j++) {
-        var k2 = C.shiftYm(now2, j);
-        if (!have[k2] && cand.indexOf(k2) < 0) cand.push(k2);
-      }
-      cand.sort();
+      if (!cand.length) cand = [C.shiftYm(base, 1)];
       ym = cand[0];
     }
     var row = C.settleRow(ym, S.settles[ym] || {});
     S.edit = {
-      ym: ym, isNew: isNew, cand: isNew ? null : null,
+      ym: ym, isNew: isNew, cand: cand,
       invoiceImg: row.invoiceImg, invoiceAt: row.invoiceAt,
       receiptImg: row.receiptImg, receiptAt: row.receiptAt,
       collectDate: row.collectDate, remitDate: row.remitDate, memo: row.memo || "",
       exists: !!S.settles[ym]
     };
     $("stETitle").textContent = isNew ? "정산 등록" : C.ymLabel(ym) + " 정산";
-    $("stESub").textContent = isNew ? "월을 고르고 사진·날짜를 등록합니다" : "관리자만 수정할 수 있습니다";
+    $("stESub").textContent = isNew ? "등록할 달을 고르고 사진·날짜를 넣으세요" : "관리자만 수정할 수 있습니다";
     $("stEBody").innerHTML = settleFormHtml(S.edit);
     openOv("ovSettle");
   }
@@ -515,16 +512,23 @@ var App = (function () {
   function settleFormHtml(e) {
     var st = C.monthStats(S.records, e.ym);
     var html = "";
-    html += '<div class="fld"><label>년월</label><div class="sumline" style="margin:0">' +
+    if (e.isNew && e.cand && e.cand.length) {
+      html += '<div class="fld"><label>년월</label><div class="chipline">' +
+        e.cand.map(function (k) {
+          return '<button class="chip' + (k === e.ym ? " on" : "") + '" data-act="st-pick-ym" data-ym="' + k + '">' +
+            C.ymLabel(k) + "</button>";
+        }).join("") + "</div></div>";
+    }
+    html += '<div class="fld"><label>' + (e.isNew ? "이 달 정산 내용" : "년월") + '</label><div class="sumline" style="margin:0">' +
       C.ymLabel(e.ym) + " · " + st.meals + "식 " + C.won(st.amount) + "원 · 조명수 " + C.won(st.byPerson["조명수"].amount) + "원</div></div>";
     html += upBlock("invoice", "거래명세서 사진", e.invoiceImg, e.invoiceAt);
     html += '<div class="row2">' +
-      '<div class="fld"><label>수금일</label><input type="date" class="in" id="stECollect" value="' + esc(e.collectDate) + '"></div>' +
+      '<div class="fld"><label>수신일</label><input type="date" class="in" id="stECollect" value="' + esc(e.collectDate) + '"></div>' +
       '<div class="fld"><label>대금송금일</label><input type="date" class="in" id="stERemit" value="' + esc(e.remitDate) + '"></div>' +
       "</div>";
     html += upBlock("receipt", "현금영수증 사진", e.receiptImg, e.receiptAt);
     html += '<div class="fld"><label>메모 (선택)</label><input type="text" class="in" id="stEMemo" value="' + esc(e.memo) + '" placeholder="예: 11월분 정산 완료"></div>';
-    if (!e.isNew) {
+    if (!e.isNew && e.exists) {
       html += '<button class="mini warn" data-act="st-del" style="margin-top:2px">이 달 정산 내용 삭제</button>';
     }
     html += '<input type="file" class="filehide" id="fileInvoice" accept="image/*"><input type="file" class="filehide" id="fileReceipt" accept="image/*">';
@@ -610,7 +614,7 @@ var App = (function () {
     var collect = ($("stECollect") || {}).value || "";
     var remit = ($("stERemit") || {}).value || "";
     var memo = ($("stEMemo") || {}).value || "";
-    if (e.invoiceImg && !collect) collect = todayStr();     /* 업로드하면 수금일 자동 기록 */
+    if (e.invoiceImg && !collect) collect = todayStr();     /* 업로드하면 수신일 자동 기록 */
     var obj = {
       ym: e.ym,
       collectDate: collect,
@@ -658,7 +662,7 @@ var App = (function () {
     $("lbImg").src = img;
     $("lbImg").classList.remove("zoom");
     $("lbCap").innerHTML = C.ymLabel(ym) + " · " + C.DOC_KINDS[kind] +
-      "<em>" + (kind === "invoice" ? row.collectDate ? "수금일 " + C.dotDate(row.collectDate) : ""
+      "<em>" + (kind === "invoice" ? row.collectDate ? "수신일 " + C.dotDate(row.collectDate) : ""
         : row.remitDate ? "대금송금일 " + C.dotDate(row.remitDate) : "") + "</em>";
     openOv("lightbox");
   }
@@ -704,6 +708,15 @@ var App = (function () {
       }
       else if (act === "st-doc") { openPhoto(el.getAttribute("data-ym"), el.getAttribute("data-kind")); }
       else if (act === "st-del") { deleteSettle(); }
+      else if (act === "st-pick-ym") {
+        if (!S.edit) return;
+        S.edit.collectDate = ($("stECollect") || {}).value || "";
+        S.edit.remitDate = ($("stERemit") || {}).value || "";
+        S.edit.memo = ($("stEMemo") || {}).value || "";
+        S.edit.ym = el.getAttribute("data-ym");
+        $("stETitle").textContent = "정산 등록";
+        $("stEBody").innerHTML = settleFormHtml(S.edit);
+      }
       else if (act === "pick") {
         var k = el.getAttribute("data-kind");
         var f = $(k === "invoice" ? "fileInvoice" : "fileReceipt");
@@ -761,7 +774,7 @@ var App = (function () {
     $("lightbox").addEventListener("click", function (e) { if (e.target.id === "lightbox") closeOv("lightbox"); });
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
-      ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "lightbox"].forEach(function (id) {
+      ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
         var el = $(id); if (el && !el.hidden) closeOv(id);
       });
     });
@@ -776,6 +789,9 @@ var App = (function () {
     }
     return null;
   }
+
+  /* pwa.js(설치 시트)가 같은 시트 열기·닫기를 쓰도록 노출 — 스크롤 잠금이 한 곳에서 돈다 */
+  window.DS_UI = { openOv: openOv, closeOv: closeOv };
 
   /* ---------- 시작 ---------- */
   function boot() {
