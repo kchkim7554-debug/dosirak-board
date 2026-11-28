@@ -73,26 +73,31 @@ var App = (function () {
     el.hidden = true;
     syncLock();
   }
+  var OV_IDS = ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"];
   var LOCK = { on: false, y: 0 };
+  /* 시트가 하나라도 열려 있으면 뒤 화면을 잠그고, 다 닫혔으면 반드시 풀어 준다.
+     (잠금이 남으면 .lock 의 overflow:hidden/position:fixed 때문에 화면이 통째로 굳는다) */
   function syncLock() {
     var open = false;
-    ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
+    OV_IDS.forEach(function (id) {
       var el = $(id);
       if (el && !el.hidden) open = true;
     });
-    if (open === LOCK.on) return;
     if (open) {
+      if (LOCK.on) return;
       LOCK.y = window.pageYOffset || 0;
       document.documentElement.classList.add("lock");
       document.body.classList.add("lock");
       document.body.style.top = (-LOCK.y) + "px";
       LOCK.on = true;
     } else {
+      var wasLocked = LOCK.on || document.body.classList.contains("lock") ||
+        document.documentElement.classList.contains("lock");
       document.documentElement.classList.remove("lock");
       document.body.classList.remove("lock");
       document.body.style.top = "";
       LOCK.on = false;
-      window.scrollTo(0, LOCK.y || 0);
+      if (wasLocked) window.scrollTo(0, LOCK.y || 0);
     }
   }
 
@@ -134,6 +139,8 @@ var App = (function () {
     if (infAdd) infAdd.hidden = !S.admin;
     var infSave = $("inSave");
     if (infSave) infSave.hidden = !S.admin;
+    /* 하단 버튼이 + (FAB) 밑으로 들어가지 않도록 CSS 가 body.admin 을 본다 */
+    document.body.classList.toggle("admin", !!S.admin);
   }
   function openAdminSheet(pending) {
     S.pending = pending || null;
@@ -885,6 +892,7 @@ var App = (function () {
     $("viewSettle").hidden = S.view !== "settle";
     $("viewInfo").hidden = S.view !== "info";
     $("fabAdd").hidden = S.view !== "main" || !S.admin;
+    try { window.scrollTo(0, 0); } catch (e) {}   /* 화면을 바꾸면 그 화면 맨 위부터 */
   }
   function go(view) {
     S.view = view;
@@ -961,7 +969,7 @@ var App = (function () {
           render();
         } else { closeOv("setSheet"); openAdminSheet(null); }
       }
-      else if (act === "reload") { location.reload(); }
+      else if (act === "reload") { reloadData(); }
     });
 
     document.addEventListener("change", function (ev) {
@@ -1005,6 +1013,34 @@ var App = (function () {
       });
     });
     window.addEventListener("hashchange", route);
+    /* 화면 회전·주소창 표시/숨김처럼 보이는 높이가 바뀔 때 다시 맞춘다 */
+    window.addEventListener("resize", fitHeight);
+    window.addEventListener("orientationchange", fitHeight);
+    if (window.visualViewport) window.visualViewport.addEventListener("resize", fitHeight);
+    /* 뒤로 가기·bfcache 복귀 때도 열린 시트가 없으면 잠금을 반드시 풀어 둔다 */
+    window.addEventListener("pageshow", function () { syncLock(); fitHeight(); });
+  }
+
+  /* 설정 시트의 [데이터 새로고침] — 페이지를 통째로 새로 읽지 않고
+     지금 보고 있는 달·화면·스크롤 위치를 그대로 둔 채 Firebase 에서 다시 받아 온다.
+     (예전 location.reload() 는 화면이 다시 그려지며 높이 계산이 어긋나
+      하단 버튼이 잘린 채 스크롤이 막히는 원인이 됐다 — 2026-11-29) */
+  function reloadData() {
+    closeOv("setSheet");
+    if (!S.db) { render(); toast("오프라인 데이터를 다시 읽었습니다"); return; }
+    toast("데이터를 새로 불러오는 중…");
+    S.db.ref(ROOT).once("value").then(function (snap) {
+      var v = snap.val() || {};
+      S.records = toRecordArray(v.records);
+      S.settles = v.settlements || {};
+      S.info = C.infoList(v.info);
+      S.config = v.config || {};
+      S.loaded = true;
+      render();
+      toast("데이터를 새로 불러왔습니다");
+    }).catch(function (e) {
+      toast("새로고침 실패 — 연결을 확인해 주세요");
+    });
   }
 
   function tCLosest(t, sel) {
@@ -1027,9 +1063,24 @@ var App = (function () {
     S.ym = (q.get("ym") || "").match(/^\d{4}-\d{2}$/) ? q.get("ym") : curYm();
     loadSession();
     bind();
+    fitHeight();
     renderChip();
     if (window.location.hash) route(); else render();
     startFirebase();
+  }
+
+  /* 화면 높이를 '지금 실제로 보이는 높이'(visualViewport)로 잡아 둔다.
+     인앱 브라우저·독립 실행 앱 중에는 100dvh·100svh 가 실제 화면보다 큰 값으로 계산돼
+     본문 아래가 시스템 바에 가린 채 스크롤도 되지 않는 기기가 있다(2026-11-29 카일 제보).
+     CSS 는 body{min-height:var(--vvh,100svh)} 로 이 값을 먼저 쓴다. */
+  function fitHeight() {
+    try {
+      var vv = window.visualViewport;
+      var h = vv && vv.height ? Math.round(vv.height) : 0;
+      var root = document.documentElement;
+      if (h > 240) root.style.setProperty("--vvh", h + "px");
+      else root.style.removeProperty("--vvh");
+    } catch (e) {}
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
@@ -1040,6 +1091,7 @@ var App = (function () {
     state: function () { return S; },
     setRecords: function (arr) { S.records = arr || []; render(); },
     openSettleSheet: openSettleSheet,
+    reloadData: reloadData,
     openList: openList,
     openInfoSheet: openInfoSheet,
     renderInfo: renderInfo,

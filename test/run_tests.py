@@ -387,6 +387,65 @@ ok("pwa.js — 설치 단계·설치 안내 노출", "installSteps" in pwa and "
 ok("app.js — 설치 시트도 스크롤 잠금 목록에 포함", 'ovInstall' in appjs)
 ok("app.js — pwa.js 와 시트 열기 공유(window.DS_UI)", "window.DS_UI" in appjs)
 
+# ---------------------------------------------------------------- 10. 스크롤 (2026-11-29 카일 제보)
+section("10. 화면 높이·스크롤 — [데이터 새로고침] 뒤에도 밀기(스크롤)가 되게")
+
+# 10-1. 본문을 100dvh + overflow:hidden 으로 고정하지 않는다
+#       (폰이 실제로 보여 주는 높이보다 100dvh 가 커지면 하단 버튼이 잘린 채 스크롤이 막혔다)
+ok("body 높이는 svh 기준(작은 화면에 맞춤)",
+   "min-height:100vh;min-height:100svh" in html)
+ok("실제 보이는 높이(visualViewport)를 우선 적용",
+   "min-height:var(--vvh,100svh)" in html and
+   "function fitHeight()" in appjs and 'root.style.setProperty("--vvh"' in appjs)
+ok("높이 재계산은 resize·회전·visualViewport 에서",
+   'window.addEventListener("resize", fitHeight)' in appjs and
+   'window.visualViewport.addEventListener("resize", fitHeight)' in appjs)
+ok("body 를 overflow:hidden 으로 가두지 않음",
+   "height:100dvh;overflow:hidden" not in html and
+   not re.search(r'body\{[^}]*overflow:hidden', html))
+ok("html 은 가로 넘침만 막고 세로는 페이지가 스크롤",
+   "html{min-height:100%;overflow-x:hidden" in html)
+ok("main 은 안쪽 스크롤을 하지 않음(페이지 전체가 스크롤)",
+   not re.search(r'main\{[^}]*overflow-y:auto', html) and
+   not re.search(r'main\{[^}]*overflow:hidden', html))
+ok("main 은 넘칠 때 줄지 않음(flex:1 0 auto)",
+   re.search(r'main\{\s*flex:1 0 auto', html) is not None)
+ok("달력은 남는 높이를 채우되 최소 높이 유지",
+   ".cal{flex:1 1 auto;min-height:236px" in html)
+ok("시트 최대 높이도 svh 기준(vh 예비)",
+   "max-height:calc(100vh - 24px - var(--sat));max-height:calc(100svh - 24px - var(--sat))" in html)
+ok("스크롤돼도 상단바는 붙어 있음(position:sticky)",
+   re.search(r'\.top\{[^}]*position:sticky;top:0', html) is not None)
+ok("Admin 일 때 + 버튼이 [관련 정보]를 덮지 않게 자리 비움",
+   "body.admin .acts{padding-right:58px;}" in html)
+ok("시트 스크롤 잠금 CSS 는 그대로(모달 뒤만 잠금)",
+   "html.lock,body.lock{overflow:hidden" in html)
+
+# 10-2. [데이터 새로고침] 은 페이지를 다시 열지 않고 데이터만 다시 받는다
+ok("데이터 새로고침 = reloadData()", 'else if (act === "reload") { reloadData(); }' in appjs)
+ok("데이터 새로고침이 location.reload() 를 부르지 않음",
+   'if (act === "reload") { location.reload(); }' not in appjs)
+ok("reloadData — Firebase 에서 다시 읽기(.once)",
+   "function reloadData()" in appjs and 'S.db.ref(ROOT).once("value")' in appjs)
+ok("reloadData — 기록·정산·관련 정보·설정 모두 갱신",
+   all(k in appjs.split("function reloadData()")[1].split("function tCLosest")[0]
+       for k in ["S.records = toRecordArray(v.records)", "S.settles = v.settlements",
+                 "S.info = C.infoList(v.info)", "S.config = v.config"]))
+ok("reloadData — 먼저 설정 시트를 닫는다(잠금 해제)",
+   appjs.split("function reloadData()")[1].lstrip().startswith("{", 0) and
+   'closeOv("setSheet")' in appjs.split("function reloadData()")[1].split("S.db.ref")[0])
+ok("reloadData — 오프라인(데모)에서도 안전", "if (!S.db) { render(); toast(" in appjs)
+ok("reloadData 테스트용 노출", "reloadData: reloadData" in appjs)
+
+# 10-3. 스크롤 잠금이 남지 않게
+ok("syncLock — 열린 시트가 없으면 무조건 해제",
+   'var wasLocked = LOCK.on || document.body.classList.contains("lock")' in appjs and
+   'document.documentElement.classList.remove("lock")' in appjs)
+ok("pageshow(뒤로 가기·복귀) 때 잠금 재확인",
+   'window.addEventListener("pageshow", function () { syncLock(); fitHeight(); })' in appjs)
+ok("화면 전환 때 맨 위로", "try { window.scrollTo(0, 0); } catch (e) {}" in appjs)
+ok("Admin 상태를 body.admin 클래스로", 'document.body.classList.toggle("admin", !!S.admin)' in appjs)
+
 # ---------------------------------------------------------------- 9. swift: 합계
 print("\n" + "=" * 62)
 print("통과 %d · 실패 %d" % (PASS, FAIL))

@@ -9,12 +9,17 @@
 """
 import json
 import os
+import re
 import sys
 
 from playwright.sync_api import sync_playwright
 
 # 크롬 실행 파일을 직접 지정할 수 있다(다른 환경의 크로미움으로 검사할 때): PW_CHROME=경로
 LAUNCH = {"executable_path": os.environ["PW_CHROME"]} if os.environ.get("PW_CHROME") else {}
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+VER = json.loads(open(os.path.join(os.path.dirname(HERE), "version.json"), encoding="utf-8").read())
+VER_LABEL = VER["label"]          # 예: v2026.11.29b
 
 BASE = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8765/"
 OUT = "/workspace/browser"
@@ -27,6 +32,22 @@ def check(name, cond, extra=""):
     print(("  ✓ " if cond else "  ✗ ") + name + (("  → " + str(extra)) if extra and not cond else ""))
     if not cond:
         problems.append(name)
+
+
+def touch_drag(page, dy=-220):
+    """손가락으로 위로 끌기 — 실제 터치 이벤트(CDP)로 스크롤시킨다. 이동한 scrollY 를 돌려준다."""
+    cdp = page.context.new_cdp_session(page)
+    x = page.evaluate("Math.round(window.innerWidth/2)")
+    y = page.evaluate("Math.round(window.innerHeight*0.6)")
+    before = page.evaluate("Math.round(window.scrollY)")
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchStart", "touchPoints": [{"x": x, "y": y}]})
+    steps = 12
+    for i in range(1, steps + 1):
+        cdp.send("Input.dispatchTouchEvent",
+                 {"type": "touchMove", "touchPoints": [{"x": x, "y": y + int(dy * i / steps)}]})
+    cdp.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
+    page.wait_for_timeout(400)
+    return page.evaluate("Math.round(window.scrollY)") - before
 
 
 def main():
@@ -130,7 +151,7 @@ def main():
         page.click("#admChip")
         page.wait_for_selector("#setSheet:not([hidden])")
         ver_txt = page.inner_text("#setSheet")
-        check("설정 시트에 앱 버전", "v2026.11.28" in ver_txt, ver_txt)
+        check("설정 시트에 앱 버전", VER_LABEL in ver_txt, ver_txt)
         check("설정 시트에 앱 설치 줄", "앱 설치" in page.inner_text("#setSheet"))
         page.click("#setAdminBtn")
         page.wait_for_selector("#setSheet", state="hidden")
@@ -222,6 +243,75 @@ def main():
               page.eval_on_selector_all("#ovList .mrow", "e=>e.length"))
         page.screenshot(path=os.path.join(OUT, "dosirak-8-list-390.png"))
         page.click("#ovList [data-close]")
+
+        # ── 2026-11-29 카일 제보: 어드민 [데이터 새로고침] 뒤 「밀기 끌기(스크롤)」가 안 됨 ──
+        print("\n[10] 어드민 [데이터 새로고침] 뒤 스크롤")
+        page.goto(BASE + "?sandbox=1", wait_until="load")
+        page.wait_for_function("document.getElementById('sumMeals').textContent === '46'", timeout=20000)
+        page.click("#admChip")
+        page.wait_for_selector("#setSheet:not([hidden])")
+        check("설정 시트를 열면 뒤 화면 잠금", page.evaluate("document.body.classList.contains('lock')"))
+        page.click('#setSheet [data-act="reload"]')
+        page.wait_for_selector("#setSheet", state="hidden", timeout=15000)
+        page.wait_for_timeout(1500)
+        st = page.evaluate("""() => {
+          const acts = document.querySelector('.acts').getBoundingClientRect();
+          const info = document.querySelector('.act.info').getBoundingClientRect();
+          const fab = document.getElementById('fabAdd').getBoundingClientRect();
+          return {
+            lock: document.body.classList.contains('lock'),
+            bodyOverflow: getComputedStyle(document.body).overflowY,
+            htmlOverflowY: getComputedStyle(document.documentElement).overflowY,
+            vh: window.innerHeight, docH: document.documentElement.scrollHeight,
+            actsBottom: Math.round(acts.bottom), actsTop: Math.round(acts.top),
+            infoRight: Math.round(info.right), fabLeft: Math.round(fab.left),
+            meals: document.getElementById('sumMeals').textContent,
+            month: document.getElementById('ttlMain').textContent
+          };
+        }""")
+        check("새로고침 뒤 시트 닫힘", page.is_hidden("#setSheet"))
+        check("새로고침 뒤 스크롤 잠금 해제", not st["lock"], st)
+        check("새로고침 뒤 같은 달·같은 데이터 유지", st["meals"] == "46" and "11월" in st["month"], st)
+        check("페이지가 스크롤 가능(본문 overflow:hidden 아님)",
+              st["bodyOverflow"] == "visible" and st["htmlOverflowY"] != "hidden", st)
+        check("390×844 — 하단 버튼이 화면 안", st["actsBottom"] <= st["vh"], st)
+        check("+ 버튼이 [관련 정보] 버튼을 덮지 않음", st["infoRight"] <= st["fabLeft"], st)
+        page.screenshot(path=os.path.join(OUT, "dosirak-11-after-refresh-390.png"))
+
+        print("\n[11] 작은 화면(355×560) — 하단 버튼까지 스크롤")
+        small = bro.new_context(viewport={"width": 355, "height": 560}, device_scale_factor=2,
+                                is_mobile=True, has_touch=True)
+        sp = small.new_page()
+        sp.goto(BASE + "?sandbox=1", wait_until="load")
+        sp.wait_for_function("document.getElementById('sumMeals').textContent === '46'", timeout=20000)
+        m0 = sp.evaluate("""() => {
+          const acts = document.querySelector('.acts').getBoundingClientRect();
+          return {vh: window.innerHeight, docH: document.documentElement.scrollHeight,
+                  actsBottom: Math.round(acts.bottom), y: Math.round(window.scrollY)};
+        }""")
+        check("내용이 화면보다 길다(스크롤 필요)", m0["docH"] > m0["vh"], m0)
+        y = touch_drag(sp)
+        check("끌어 올리면 화면이 스크롤된다", y > 0, y)
+        m1 = sp.evaluate("""() => {
+          const acts = document.querySelector('.acts').getBoundingClientRect();
+          return {vh: window.innerHeight, actsBottom: Math.round(acts.bottom), y: Math.round(window.scrollY)};
+        }""")
+        check("끌어 올리면 하단 버튼이 다 보인다", m1["actsBottom"] <= m1["vh"], m1)
+
+        # 같은 크기에서 어드민 [데이터 새로고침] → 닫힌 뒤에도 스크롤이 되어야 한다
+        sp.evaluate("window.scrollTo(0, 0)")
+        sp.click("#admChip")
+        sp.wait_for_selector("#setSheet:not([hidden])")
+        sp.click('#setSheet [data-act="reload"]')
+        sp.wait_for_selector("#setSheet", state="hidden", timeout=15000)
+        sp.wait_for_timeout(1200)
+        check("작은 화면 — 새로고침 뒤 잠금 없음", not sp.evaluate("document.body.classList.contains('lock')"))
+        y2 = touch_drag(sp)
+        check("작은 화면 — 새로고침 뒤에도 스크롤된다", y2 > 0, y2)
+        check("작은 화면 — 새로고침 뒤 하단 버튼까지 닿는다", sp.evaluate(
+            "() => { const b = document.querySelector('.acts').getBoundingClientRect();"
+            "return b.bottom <= window.innerHeight + 1; }"))
+        sp.screenshot(path=os.path.join(OUT, "dosirak-12-small-scroll.png"))
 
         print("\n[9] 오류 점검")
         ignore = ("favicon", "permissions policy violation: unload")

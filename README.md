@@ -63,6 +63,21 @@
 - Firebase 를 못 쓰는 환경(파일로 열기·비행기 모드)에서는 **오프라인 보기 모드**로 뜨고
   기록은 그 기기에만 저장됩니다.
 
+### 화면 높이·스크롤 (2026-11-29)
+
+카일 제보 **"어드민의 데이터 새로고침 했더니 밀기(끌기) 안 돼"** 로 고친 부분입니다.
+
+- **원인**: 본문이 `height:100dvh; overflow:hidden` 으로 화면 높이에 못박혀 있고, 세로 스크롤은
+  `main` 안쪽에서만 돌았습니다. 폰이 실제로 보여 주는 높이보다 `100dvh` 가 커지는 순간
+  (주소창 상태·인앱 브라우저·독립 실행 앱) 하단 버튼이 화면 밖으로 잘리는데, `main` 내용은
+  그 (너무 큰) 높이에 꼭 맞춰져 있어 스크롤할 것도 없고 `overflow:hidden` 이 브라우저의 페이지
+  스크롤까지 막았습니다. [데이터 새로고침] 은 `location.reload()` 라 화면을 다시 그리며 이 상태가 됐습니다.
+- **수정**: ① 높이 기준을 `100svh`(툴바까지 보이는 가장 작은 화면) + `visualViewport.height`(지금 실제로
+  보이는 높이, `--vvh`)로 바꾸고 ② 본문을 `overflow:hidden` 으로 가두지 않아 **넘치면 페이지가 스크롤**되며
+  ③ [데이터 새로고침] 은 페이지를 다시 열지 않고 지금 달·화면·스크롤 위치 그대로 Firebase 에서
+  데이터만 다시 받아 옵니다(`reloadData`). 스크롤 잠금은 시트가 닫히면 반드시 풀리도록(`syncLock`) 손봤고
+  `pageshow` 에서도 한 번 더 확인합니다. Admin 일 때 ＋ 버튼이 `[관련 정보]` 를 덮지 않도록 오른쪽을 비웁니다.
+
 ## PWA — 홈 화면 설치 · 새 버전 업데이트
 
 - `manifest.json`(이름 `도시락 관리`, 아이콘 `icons/`) + `sw.js`(캐시 없는 패스스루: 항상 최신 파일)
@@ -97,7 +112,7 @@
 
 1. `index.html` 의 `DS_APP_VERSION` 과 `?v=`, `pwa.js` 의 `FALLBACK_VERSION`, `sw.js` 의 `VERSION`,
    `version.json` 의 `version`, `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128e`).
-2. `python3 test/run_tests.py` → 215개 항목 통과 확인.
+2. `python3 test/run_tests.py` → 238개 항목 통과 확인.
 3. `git add -A && git commit -m "…" && git push`
 4. GitHub Pages(`main` 브랜치 `/root`, Actions 빌드)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
 
