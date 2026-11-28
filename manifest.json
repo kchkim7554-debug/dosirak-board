@@ -2,7 +2,7 @@
   "name": "도시락 관리",
   "short_name": "도시락 관리",
   "lang": "ko",
-  "description": "도시락 식수·금액 달력과 월별 대금 정산(거래명세서·수신일·대금송금일·현금영수증)",
+  "description": "도시락 식수·금액 달력과 월별 대금 정산(거래명세서·수신일·대금송금일·현금영수증), 용기·가격·결산 관련 정보 모음",
   "id": "/dosirak-board/",
   "start_url": "/dosirak-board/",
   "scope": "/dosirak-board/",
