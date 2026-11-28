@@ -261,6 +261,58 @@ var DS_CORE = (function () {
     return "미등록";
   }
 
+  /* ---------- 관련 정보(용기·가격·연락처·결산 자료) ---------- */
+  /* DB(/board/dosirak/info)에서 온 한 건을 화면이 쓰는 모양으로 */
+  function infoItem(id, raw) {
+    raw = (raw && typeof raw === "object") ? raw : {};
+    var sort = parseInt(raw.sort, 10);
+    if (isNaN(sort)) sort = 999;
+    return {
+      id: String(id || ""),
+      title: raw.title || "",
+      date: isoDate(raw.date || ""),
+      cat: raw.cat || "",
+      desc: raw.desc || "",
+      img: raw.img || "",
+      sort: sort,
+      at: +raw.at || 0,
+      updatedAt: +raw.updatedAt || 0
+    };
+  }
+
+  /* info 노드 전체 → 정렬된 목록. sort(작을수록 위) → 날짜 최신 → 등록 최신 */
+  function infoList(val) {
+    if (!val || typeof val !== "object") return [];
+    var out = [];
+    Object.keys(val).forEach(function (k) {
+      var r = val[k];
+      if (!r || typeof r !== "object") return;
+      out.push(infoItem(k, r));
+    });
+    out.sort(function (a, b) {
+      if (a.sort !== b.sort) return a.sort - b.sort;
+      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+      return b.at - a.at;
+    });
+    return out;
+  }
+
+  /* 카드에 보이는 날짜 — "2026.11.03" (없으면 빈 값) */
+  function infoWhen(item) {
+    return dotDate(item && item.date);
+  }
+
+  /* 새 항목의 sort — 지금 목록 맨 위에 오도록 가장 작은 값보다 하나 작게 */
+  function infoTopSort(list) {
+    var min = 0; var seen = false;
+    (list || []).forEach(function (it) {
+      var s = parseInt(it && it.sort, 10);
+      if (isNaN(s)) return;
+      if (!seen || s < min) { min = s; seen = true; }
+    });
+    return seen ? min - 1 : 1;
+  }
+
   /* 사진(base64 data URL)의 대략 크기 */
   function dataUrlBytes(url) {
     var s = String(url || "");
@@ -293,6 +345,7 @@ var DS_CORE = (function () {
     forecast: forecast,
     docInfo: docInfo, settleRow: settleRow, monthList: monthList,
     settleState: settleState, settleStateLabel: settleStateLabel,
+    infoItem: infoItem, infoList: infoList, infoWhen: infoWhen, infoTopSort: infoTopSort,
     dataUrlBytes: dataUrlBytes, fitSize: fitSize
   };
   if (typeof globalThis !== "undefined") { try { globalThis.__dsCore = API; } catch (e) {} }

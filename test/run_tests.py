@@ -8,10 +8,12 @@
 검사 범위
   1. core.js 순수 계산 — 돈·날짜·집계·월말 예상·정산 행
   2. 배포 데이터(10월 42식 346,500원 · 11월 46식 379,500원) 재현
-  3. index.html 껍데기 — 앱 이름·5컬럼 정산 표·버튼·스크립트 순서
-  4. 버전 일치( index.html · pwa.js · sw.js · version.json · manifest.json )
-  5. 관리자 암호 해시(평문 미포함) 확인
-  6. app.js · pwa.js 문법 검사
+  3. 관련 정보 정렬·날짜 정규화(용기·가격·연락처·결산)
+  4. index.html 껍데기 — 앱 이름·5컬럼 정산 표·관련 정보 화면·버튼·스크립트 순서
+  5. 버전 일치( index.html · pwa.js · sw.js · version.json · manifest.json )
+  6. 관리자 암호 해시(평문 미포함) 확인
+  7. app.js · pwa.js 문법 검사
+  8. 관련 정보 권한(관리자만 등록·수정·삭제)·경로(/info)
 """
 import hashlib
 import json
@@ -175,6 +177,35 @@ eq("긴 변 줄이기(세로)", ctx.eval("JSON.stringify(C.fitSize(800,3200,1200
 eq("작은 사진은 그대로", ctx.eval("JSON.stringify(C.fitSize(800,600,1200))"), '{"w":800,"h":600}')
 eq("크기 0 은 그대로", ctx.eval("JSON.stringify(C.fitSize(0,0,1200))"), '{"w":0,"h":0}')
 
+# ---------------------------------------------------------------- 4B. 관련 정보
+section("4B. 관련 정보(용기·가격·연락처·결산)")
+eq("infoItem 기본값", ctx.eval("JSON.stringify(C.infoItem('x', null))"),
+   json.dumps({"id": "x", "title": "", "date": "", "cat": "", "desc": "", "img": "",
+               "sort": 999, "at": 0, "updatedAt": 0}, ensure_ascii=False, separators=(",", ":")))
+inf_node = {
+    "b": {"title": "B", "date": "2026-05-28", "sort": 2, "img": "data:image/jpeg;base64,AA"},
+    "a": {"title": "A", "date": "2026.11.3", "sort": 1, "cat": "단가표", "desc": "설명"},
+    "c": {"title": "C", "sort": 3},
+    "junk": "x",
+}
+node_js = json.dumps(inf_node, ensure_ascii=False)
+eq("infoList 순서(sort 순)", ctx.eval("JSON.stringify(C.infoList(%s).map(function(i){return i.id;}))" % node_js),
+   '["a","b","c"]')
+eq("infoList 이상한 값 무시", ctx.eval("C.infoList(%s).length" % node_js), 3)
+eq("infoList 빈 값", ctx.eval("C.infoList(null).length"), 0)
+eq("infoList 날짜 정규화", ctx.eval("C.infoList(%s)[0].date" % node_js), "2026-11-03")
+eq("infoWhen 점 표기", ctx.eval("C.infoWhen(C.infoList(%s)[0])" % node_js), "2026.11.03")
+eq("infoWhen 날짜 없음", ctx.eval("C.infoWhen(C.infoList(%s)[2])" % node_js), "")
+eq("infoItem 사진·분류 보존", ctx.eval("C.infoList(%s)[0].cat + '|' + (C.infoList(%s)[1].img ? 'img' : '')"
+   % (node_js, node_js)), "단가표|img")
+eq("sort 없으면 999", ctx.eval("C.infoList({'x':{title:'X'}})[0].sort"), 999)
+eq("sort 같으면 날짜 최신 먼저",
+   ctx.eval("JSON.stringify(C.infoList({'x':{title:'X',date:'2026-01-01',sort:1},'y':{title:'Y',date:'2026-09-09',sort:1}}).map(function(i){return i.id;}))"),
+   '["y","x"]')
+eq("새 항목 sort = 맨 위", ctx.eval("C.infoTopSort([{sort:3},{sort:1},{sort:5}])"), 0)
+eq("첫 항목 sort = 1", ctx.eval("C.infoTopSort([])"), 1)
+eq("sort 글자도 읽기", ctx.eval("C.infoTopSort([{sort:'4'}])"), 3)
+
 # ---------------------------------------------------------------- 5. index.html 껍데기
 section("5. index.html 껍데기")
 html = read("index.html")
@@ -194,6 +225,14 @@ ok("정산 버튼 문구", "거래명세서, 도시락대금 정산 결과" in h
 ok("정산 화면 제목", "도시락 대금 정산" in html)
 ok("내역 추가 시트 순서 — 날짜 → 선택 날짜 등록 내역 → 입력 폼(이름·구분·단가)",
    html.index('id="mDate"') < html.index('id="mExisting"') < html.index('id="mPerson"') < html.index('id="mPrice"'))
+ok("관련 정보 버튼(📋)", 'data-act="info"' in html and "📋" in html and "관련 정보" in html)
+for bid in ["viewInfo", "infoList", "infoCount", "infoFoot", "addInfo",
+            "ovInfo", "inBody", "inSave", "infTitle", "ovInfoView", "infVBody"]:
+    ok("관련 정보 요소 #" + bid, ('id="%s"' % bid) in html)
+ok("관련 정보 화면 제목", 'id="viewInfo"' in html and "용기·가격 안내" in html)
+ok("관련 정보 버튼은 정산 버튼과 같은 줄(높이 유지)",
+   ".act.wide{grid-column:1/3" in html and ".act.info{grid-column:3/4" in html)
+ok("관련 정보 이미지 정보 심볼", 'id="i-info"' in html)
 ok("정산 표 그리드 5칸", "grid-template-columns:26% 18% 20% 20% 16%" in html)
 ok("모달 스크롤 잠금 CSS", "html.lock,body.lock{overflow:hidden" in html)
 ok("PWA 배너 CSS", ".pwap{" in html and ".pwaset{" in html)
@@ -282,6 +321,18 @@ ok("일반 사용자 정산 수정은 안내만", 'if (S.admin) openSettleSheet(
 ok("일반 사용자 날짜 탭은 조회", 'if (S.admin) openMealSheet(d); else openList(null, d);' in appjs)
 ok("수신일 자동 기록", 'if (e.invoiceImg && !collect) collect = todayStr();' in appjs)
 ok("사진 리사이즈(1200px, q0.72)", "readImage(file, 1200, 0.72)" in appjs)
+ok("관련 정보 실시간 구독", 'ROOT + "/info"' in appjs and "C.infoList(s.val())" in appjs)
+ok("관련 정보 저장 경로 /info/{id}", 'ROOT + "/info/" + id' in appjs)
+ok("관리자만 관련 정보 등록", 'if (!S.admin) { toast("관리자만 등록할 수 있습니다")' in appjs)
+ok("관리자만 관련 정보 삭제", 'if (!S.admin) { toast("관리자만 삭제할 수 있습니다")' in appjs)
+ok("관련 정보 삭제 전 확인창", "관련 정보를 삭제할까요" in appjs and "confirm(" in appjs)
+ok("관련 정보 화면 주소 #/info", '"#/info"' in appjs and 'h === "info"' in appjs)
+ok("관련 정보 카드는 라이트박스를 재사용", 'function openInfo(id)' in appjs and 'openOv("lightbox")' in appjs)
+ok("관련 정보 수정·삭제 버튼은 관리자만", "function infoCardHtml(it)" in appjs and "inf-tools" in appjs
+   and "(S.admin" in appjs)
+ok("관련 정보 시트도 스크롤 잠금·ESC 목록에 포함", appjs.count('"ovInfo"') >= 3 and appjs.count('"ovInfoView"') >= 3)
+ok("관련 정보 사진 자동 압축(1200px, q0.72)", 'function pickInfo(file)' in appjs and "readImage(file, 1200, 0.72)" in appjs)
+ok("관련 정보 새 항목은 맨 위(sort)", "C.infoTopSort(S.info)" in appjs)
 ok("실시간 구독(records·settlements)", 'ROOT + "/records"' in appjs and 'ROOT + "/settlements"' in appjs)
 ok("샌드박스 분리(?sandbox=1)", 'q.get("sandbox") === "1"' in appjs and 'ROOT = ROOT + "/sandbox"' in appjs)
 ok("삭제 전 확인창", "confirm(" in appjs)

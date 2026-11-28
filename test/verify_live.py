@@ -55,6 +55,24 @@ def main():
         check("가로 넘침 없음", m["w"] <= 390, m["w"])
         pg.screenshot(path=os.path.join(OUT, "dosirak-live-1-main-390.png"))
 
+        # 관련 정보 — 조회 모드에서도 목록·사진 확대가 된다
+        pg.click('button[data-act="info"]')
+        pg.wait_for_selector("#viewInfo:not([hidden])")
+        pg.wait_for_function("document.querySelectorAll('#infoList .inf-card').length >= 5", timeout=20000)
+        check("관련 정보 5건", pg.eval_on_selector_all("#infoList .inf-card", "e=>e.length") == 5,
+              pg.eval_on_selector_all("#infoList .inf-card", "e=>e.length"))
+        check("관련 정보 제목", "식수별 식대표" in pg.inner_text("#infoList"))
+        check("조회자는 추가 버튼 숨김", pg.is_hidden("#addInfo"))
+        pg.screenshot(path=os.path.join(OUT, "dosirak-live-2b-info-390.png"))
+        pg.click("#infoList .inf-card:first-child .inf-open")
+        pg.wait_for_selector("#lightbox:not([hidden])")
+        check("관련 정보 사진 확대", pg.evaluate(
+            "(() => { const i = document.getElementById('lbImg'); return i.complete && i.naturalWidth > 0; })()"))
+        pg.screenshot(path=os.path.join(OUT, "dosirak-live-2c-info-photo-390.png"))
+        pg.click("#lbClose")
+        pg.click("#navPrev")
+        pg.wait_for_selector("#viewMain:not([hidden])")
+
         pg.click('button[data-act="settle"]')
         pg.wait_for_selector("#viewSettle:not([hidden])")
         rows = pg.eval_on_selector_all(".st-row[data-ym]", "els=>els.map(e=>e.getAttribute('data-ym'))")

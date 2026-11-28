@@ -5,9 +5,10 @@
    저장 위치(Firebase RTDB, grandfirst-board 와 같은 프로젝트):
      /board/dosirak/records/{id}       {date, person, mealType, price, at, by}
      /board/dosirak/settlements/{ym}   {collectDate, remitDate, memo, invoice:{img,at,by}, receipt:{…}}
+     /board/dosirak/info/{id}          {title, date, cat, desc, img, sort, at, updatedAt, by}
      /board/dosirak/config             {pinHash}
-   · 일반(조회) 사용자: 달력 · 리스트 · 월말 예상 · 정산 표 · 사진 팝업만
-   · 관리자(암호): 식수 추가/삭제 + 정산 등록·수정 까지
+   · 일반(조회) 사용자: 달력 · 리스트 · 월말 예상 · 정산 표 · 관련 정보 · 사진 팝업만
+   · 관리자(암호): 식수 추가/삭제 + 정산 등록·수정 + 관련 정보 등록·수정·삭제 까지
    · 주소에 ?sandbox=1 을 붙이면 /board/dosirak/sandbox 로 따로 저장하고 관리자로 열린다
      (배포 전 점검·시연용 — 실제 데이터와 섞이지 않는다)
    ===================================================================== */
@@ -32,9 +33,9 @@ var App = (function () {
   };
 
   var S = {
-    ym: "", view: "main", records: [], settles: {}, config: {},
+    ym: "", view: "main", records: [], settles: {}, info: [], config: {},
     admin: false, connected: false, loaded: false, sandbox: false, db: null,
-    edit: null, pending: null, demo: false
+    edit: null, pending: null, demo: false, infoEdit: null
   };
   var DAY_NOTES_LEGACY = {};   /* 옛 dosirak.html 의 수기 메모(있으면 함께 보여 준다) */
 
@@ -75,7 +76,7 @@ var App = (function () {
   var LOCK = { on: false, y: 0 };
   function syncLock() {
     var open = false;
-    ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
+    ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
       var el = $(id);
       if (el && !el.hidden) open = true;
     });
@@ -129,6 +130,10 @@ var App = (function () {
     if (fab) fab.hidden = !S.admin || S.view !== "main";
     var add = $("addMonth");
     if (add) add.hidden = !S.admin;
+    var infAdd = $("addInfo");
+    if (infAdd) infAdd.hidden = !S.admin;
+    var infSave = $("inSave");
+    if (infSave) infSave.hidden = !S.admin;
   }
   function openAdminSheet(pending) {
     S.pending = pending || null;
@@ -203,6 +208,13 @@ var App = (function () {
       S.settles = s.val() || {};
       render();
     });
+    S.db.ref(ROOT + "/info").on("value", function (s) {
+      S.info = C.infoList(s.val());
+      renderInfo();
+    }, function () {
+      S.info = [];
+      renderInfo();
+    });
     setTimeout(function () { if (!S.loaded && !S.demo) startDemo("응답 없음"); }, 8000);
   }
 
@@ -250,6 +262,7 @@ var App = (function () {
     renderSummary();
     renderCalendar();
     renderSettle();
+    renderInfo();
     renderChip();
     setInfo();
   }
@@ -258,6 +271,11 @@ var App = (function () {
     if (S.view === "settle") {
       $("ttlSub").textContent = "도시락 관리";
       $("ttlMain").textContent = "도시락 대금 정산";
+      $("navNext").hidden = true;
+      $("navPrev").setAttribute("aria-label", "달력으로");
+    } else if (S.view === "info") {
+      $("ttlSub").textContent = "도시락 관리";
+      $("ttlMain").textContent = "관련 정보";
       $("navNext").hidden = true;
       $("navPrev").setAttribute("aria-label", "달력으로");
     } else {
@@ -666,22 +684,219 @@ var App = (function () {
     openOv("lightbox");
   }
 
+  /* ---------- 관련 정보(용기·가격·연락처·결산 자료) ---------- */
+  function findInfo(id) {
+    return S.info.filter(function (it) { return it.id === id; })[0] || null;
+  }
+
+  function renderInfo() {
+    var box = $("infoList");
+    if (!box) return;
+    var add = $("addInfo");
+    if (add) add.hidden = !S.admin;
+    var cnt = $("infoCount");
+    if (cnt) cnt.textContent = S.info.length + "건";
+    var foot = $("infoFoot");
+    if (!S.info.length) {
+      box.innerHTML = '<div class="inf-empty">아직 등록된 관련 정보가 없습니다.' +
+        (S.admin ? "<br>[관련 정보 추가]로 첫 항목을 올려 보세요." : "") + "</div>";
+      if (foot) foot.textContent = S.admin ? "" : "관리자만 추가·수정할 수 있습니다";
+      return;
+    }
+    box.innerHTML = S.info.map(infoCardHtml).join("");
+    if (foot) {
+      foot.textContent = S.info.length + "건 · " + (S.admin
+        ? "카드의 [수정]으로 고치고 [삭제]로 지울 수 있습니다"
+        : "관리자만 추가·수정할 수 있습니다");
+    }
+  }
+
+  function infoCardHtml(it) {
+    var d = C.infoWhen(it);
+    return '<article class="inf-card" data-id="' + esc(it.id) + '">' +
+      '<button class="inf-open" data-act="info-open" data-id="' + esc(it.id) + '">' +
+      (it.img
+        ? '<img class="inf-thumb" src="' + it.img + '" alt="' + esc(it.title) + '" loading="lazy">'
+        : '<span class="inf-thumb none"><svg class="ic"><use href="#i-image"/></svg></span>') +
+      '<span class="inf-body">' +
+      '<span class="inf-t">' + esc(it.title) + "</span>" +
+      '<span class="inf-meta">' + (d ? '<span class="inf-date">' + d + "</span>" : "") +
+      (it.cat ? '<span class="inf-cat">' + esc(it.cat) + "</span>" : "") + "</span>" +
+      (it.desc ? '<span class="inf-desc">' + esc(it.desc) + "</span>" : "") +
+      "</span></button>" +
+      (S.admin
+        ? '<div class="inf-tools">' +
+        '<button class="mini" data-act="info-edit" data-id="' + esc(it.id) + '">수정</button>' +
+        '<button class="mini warn" data-act="info-del" data-id="' + esc(it.id) + '">삭제</button>' +
+        "</div>"
+        : "") +
+      "</article>";
+  }
+
+  /* 카드 누름 — 사진이 있으면 크게, 없으면 글만 시트로 */
+  function openInfo(id) {
+    var it = findInfo(id);
+    if (!it) return;
+    if (!it.img) {
+      $("infVTitle").textContent = it.title;
+      var d = C.infoWhen(it);
+      $("infVMeta").textContent = ([d, it.cat].filter(Boolean).join(" · ")) || "관련 정보";
+      $("infVBody").innerHTML = it.desc
+        ? '<div class="inf-view-desc">' + esc(it.desc) + "</div>"
+        : '<div class="empty-note">설명이 없습니다.</div>';
+      openOv("ovInfoView");
+      return;
+    }
+    var sub = [C.infoWhen(it), it.cat].filter(Boolean).join(" · ");
+    var desc = it.desc ? (it.desc.length > 90 ? it.desc.slice(0, 90) + "…" : it.desc) : "";
+    $("lbImg").src = it.img;
+    $("lbImg").classList.remove("zoom");
+    $("lbZoom").textContent = "확대";
+    $("lbCap").innerHTML = esc(it.title) +
+      "<em>" + esc(sub) + (desc ? " · " + esc(desc) : "") + "</em>";
+    openOv("lightbox");
+  }
+
+  /* ---------- 관련 정보 등록·수정 시트 (관리자) ---------- */
+  function openInfoSheet(id) {
+    if (!S.admin) { withAdmin(function () { openInfoSheet(id); }); return; }
+    var it = id ? findInfo(id) : null;
+    if (id && !it) { toast("항목을 찾지 못했습니다"); return; }
+    S.infoEdit = it
+      ? { id: it.id, title: it.title, date: it.date, cat: it.cat, desc: it.desc, img: it.img, sort: it.sort, at: it.at }
+      : { id: "", title: "", date: todayStr(), cat: "", desc: "", img: "", sort: 0, at: 0 };
+    $("infTitle").textContent = it ? "관련 정보 수정" : "관련 정보 추가";
+    $("infSub").textContent = it ? "관리자만 수정할 수 있습니다" : "제목과 사진을 넣어 등록하세요 (관리자)";
+    $("inBody").innerHTML = infoFormHtml(S.infoEdit);
+    openOv("ovInfo");
+  }
+
+  function infoFormHtml(e) {
+    return '<div class="fld"><label>제목</label><input type="text" class="in" id="inTitle" value="' + esc(e.title) +
+      '" placeholder="예: 2026.04 도시락 용기 변경 안내"></div>' +
+      '<div class="row2">' +
+      '<div class="fld"><label>날짜</label><input type="date" class="in" id="inDate" value="' + esc(e.date) + '"></div>' +
+      '<div class="fld"><label>분류 (선택)</label><input type="text" class="in" id="inCat" value="' + esc(e.cat) +
+      '" placeholder="단가표 · 결산"></div>' +
+      "</div>" +
+      '<div class="fld"><label>설명 (선택)</label><textarea class="in" id="inDesc" placeholder="연락처 · 적용일 · 금액처럼 나중에 볼 내용">' +
+      esc(e.desc) + "</textarea></div>" +
+      infoUpHtml(e.img) +
+      '<input type="file" class="filehide" id="fileInfo" accept="image/*">' +
+      (e.id ? '<button class="mini warn" data-act="info-del" data-id="' + esc(e.id) + '" style="margin-top:2px">이 관련 정보 삭제</button>' : "");
+  }
+
+  function infoUpHtml(img) {
+    var kb = img ? Math.round(C.dataUrlBytes(img) / 1024) : 0;
+    return '<div class="fld"><label>사진</label><div class="up" id="up-info">' +
+      (img ? '<img class="up-thumb" src="' + img + '" alt="관련 정보 사진">'
+        : '<div class="up-none"><svg class="ic"><use href="#i-image"/></svg></div>') +
+      '<div class="up-b"><div class="up-t">' + (img ? "등록됨" : "사진 없음") + "</div>" +
+      '<div class="up-s">' + (img
+        ? (kb ? kb + "KB · 저장하면 함께 올라갑니다" : "저장하면 함께 올라갑니다")
+        : "촬영하거나 앨범에서 고르세요 (자동 압축)") + "</div>" +
+      '<div class="up-btns"><button class="mini ' + (img ? "" : "solid") + '" data-act="pick-info">' +
+      (img ? "바꾸기" : "사진 선택") + "</button>" +
+      (img ? '<button class="mini warn" data-act="pick-info-clear">삭제</button>' : "") +
+      "</div></div></div></div>";
+  }
+
+  function refreshInfoUp() {
+    var holder = $("inBody");
+    if (!holder || !S.infoEdit) return;
+    var old = holder.querySelector("#up-info");
+    if (!old) return;
+    var outer = (old.closest && old.closest(".fld")) || old.parentNode;
+    var wrap = document.createElement("div");
+    wrap.innerHTML = infoUpHtml(S.infoEdit.img);
+    outer.parentNode.replaceChild(wrap.querySelector(".fld"), outer);
+  }
+
+  function pickInfo(file) {
+    if (!file) return;
+    toast("사진을 줄이는 중…");
+    readImage(file, 1200, 0.72).then(function (dataUrl) {
+      if (!S.infoEdit) return;
+      S.infoEdit.img = dataUrl;
+      refreshInfoUp();
+      toast("사진을 넣었습니다 (" + Math.round(C.dataUrlBytes(dataUrl) / 1024) + "KB)");
+    }).catch(function (e) { toast("사진을 넣지 못했습니다: " + ((e && e.message) || e)); });
+  }
+
+  function saveInfo() {
+    if (!S.admin) { toast("관리자만 등록할 수 있습니다"); return; }
+    var e = S.infoEdit;
+    if (!e) return;
+    var title = String(($("inTitle") || {}).value || "").trim();
+    if (!title) { toast("제목을 입력해 주세요"); ($("inTitle") || {}).focus && $("inTitle").focus(); return; }
+    var isNew = !e.id;
+    var id = e.id || ("info-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5));
+    var obj = {
+      title: title,
+      date: C.isoDate(($("inDate") || {}).value || ""),
+      cat: String(($("inCat") || {}).value || "").trim(),
+      desc: String(($("inDesc") || {}).value || "").trim(),
+      img: e.img || "",
+      sort: isNew ? C.infoTopSort(S.info) : (e.sort || 0),
+      at: isNew ? Date.now() : (e.at || Date.now()),
+      updatedAt: Date.now(),
+      by: "Admin"
+    };
+    if (S.db) {
+      fbSet(ROOT + "/info/" + id, obj).then(function (ok) {
+        if (!ok) return;
+        S.infoEdit = null;
+        closeOv("ovInfo");
+        toast(isNew ? "관련 정보를 등록했습니다" : "관련 정보를 수정했습니다");
+      });
+    } else {
+      var map = {};
+      S.info.forEach(function (it) { map[it.id] = it; });
+      map[id] = obj;
+      S.info = C.infoList(map);
+      S.infoEdit = null;
+      closeOv("ovInfo");
+      renderInfo();
+      toast(isNew ? "등록했습니다 (오프라인)" : "수정했습니다 (오프라인)");
+    }
+  }
+
+  function deleteInfo(id) {
+    if (!S.admin) { toast("관리자만 삭제할 수 있습니다"); return; }
+    var it = findInfo(id);
+    if (!it) return;
+    if (!confirm("‘" + it.title + "’ 관련 정보를 삭제할까요? 사진도 함께 지워집니다.")) return;
+    if (S.infoEdit && S.infoEdit.id === id) S.infoEdit = null;
+    if (S.db) {
+      fbRemove(ROOT + "/info/" + id).then(function (ok) {
+        if (ok) { closeOv("ovInfo"); toast("삭제했습니다"); }
+      });
+    } else {
+      S.info = S.info.filter(function (x) { return x.id !== id; });
+      closeOv("ovInfo");
+      renderInfo();
+      toast("삭제했습니다 (오프라인)");
+    }
+  }
+
   /* ---------- 화면 전환 ---------- */
+  function applyView() {
+    $("viewMain").hidden = S.view !== "main";
+    $("viewSettle").hidden = S.view !== "settle";
+    $("viewInfo").hidden = S.view !== "info";
+    $("fabAdd").hidden = S.view !== "main" || !S.admin;
+  }
   function go(view) {
     S.view = view;
-    $("viewMain").hidden = view !== "main";
-    $("viewSettle").hidden = view !== "settle";
-    $("fabAdd").hidden = view !== "main" || !S.admin;
-    var want = view === "settle" ? "#/settle" : "#/";
+    applyView();
+    var want = view === "settle" ? "#/settle" : (view === "info" ? "#/info" : "#/");
     if ((location.hash || "#/") !== want) { try { location.hash = want; } catch (e) {} }
     render();
   }
   function route() {
     var h = String(location.hash || "").replace(/^#\/?/, "");
-    S.view = h === "settle" ? "settle" : "main";
-    $("viewMain").hidden = S.view !== "main";
-    $("viewSettle").hidden = S.view !== "settle";
-    $("fabAdd").hidden = S.view !== "main" || !S.admin;
+    S.view = h === "settle" ? "settle" : (h === "info" ? "info" : "main");
+    applyView();
     render();
   }
 
@@ -729,6 +944,15 @@ var App = (function () {
         }
         refreshUp(k2);
       }
+      else if (act === "info") { ev.preventDefault(); go("info"); }
+      else if (act === "info-open") { ev.preventDefault(); openInfo(el.getAttribute("data-id")); }
+      else if (act === "info-edit") { ev.preventDefault(); ev.stopPropagation(); openInfoSheet(el.getAttribute("data-id")); }
+      else if (act === "info-del") { ev.preventDefault(); ev.stopPropagation(); deleteInfo(el.getAttribute("data-id")); }
+      else if (act === "pick-info") { ev.preventDefault(); var fInfo = $("fileInfo"); if (fInfo) fInfo.click(); }
+      else if (act === "pick-info-clear") {
+        ev.preventDefault();
+        if (S.infoEdit) { S.infoEdit.img = ""; refreshInfoUp(); }
+      }
       else if (act === "admin") {
         if (S.admin) {
           S.admin = false; saveSession(); renderChip();
@@ -746,10 +970,11 @@ var App = (function () {
       if (t.id === "mDate") renderMealExisting();
       if (t.id === "fileInvoice") pickImage("invoice", t.files && t.files[0]);
       if (t.id === "fileReceipt") pickImage("receipt", t.files && t.files[0]);
+      if (t.id === "fileInfo") pickInfo(t.files && t.files[0]);
     });
 
     $("navPrev").addEventListener("click", function () {
-      if (S.view === "settle") { go("main"); return; }
+      if (S.view !== "main") { go("main"); return; }
       S.ym = C.shiftYm(S.ym, -1);
       render();
     });
@@ -764,6 +989,8 @@ var App = (function () {
     $("pwInput").addEventListener("keydown", function (e) { if (e.key === "Enter") submitPw(); });
     $("stSave").addEventListener("click", saveSettle);
     $("addMonth").addEventListener("click", function () { openSettleSheet(null); });
+    $("addInfo").addEventListener("click", function () { openInfoSheet(null); });
+    $("inSave").addEventListener("click", saveInfo);
     $("lbClose").addEventListener("click", function () { closeOv("lightbox"); });
     $("lbZoom").addEventListener("click", function () {
       $("lbImg").classList.toggle("zoom");
@@ -773,7 +1000,7 @@ var App = (function () {
     $("lightbox").addEventListener("click", function (e) { if (e.target.id === "lightbox") closeOv("lightbox"); });
     document.addEventListener("keydown", function (e) {
       if (e.key !== "Escape") return;
-      ["ovList", "ovMeal", "ovSettle", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
+      ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"].forEach(function (id) {
         var el = $(id); if (el && !el.hidden) closeOv(id);
       });
     });
@@ -814,8 +1041,11 @@ var App = (function () {
     setRecords: function (arr) { S.records = arr || []; render(); },
     openSettleSheet: openSettleSheet,
     openList: openList,
+    openInfoSheet: openInfoSheet,
+    renderInfo: renderInfo,
     go: go, render: render,
-    settleFormHtml: settleFormHtml
+    settleFormHtml: settleFormHtml,
+    infoFormHtml: infoFormHtml
   };
 })();
 if (typeof globalThis !== "undefined") { try { globalThis.__dsApp = App; } catch (e) {} }
