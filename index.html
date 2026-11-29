@@ -164,8 +164,10 @@ body.admin .acts{padding-right:58px;}
 .act:active{transform:scale(.97);background:#f8fafc;}
 .act .ic{width:12px;height:12px;}
 /* 2행: [거래명세서·정산 결과] 2칸 + [📋 관련 정보] 1칸 — 한 화면 높이를 그대로 지킨다 */
-.act.wide{grid-column:1/3;padding:11px 6px;font-size:12px;background:linear-gradient(135deg,#0f172a,#1e293b);color:#fff;border-color:#0f172a;box-shadow:0 6px 14px -10px rgba(15,23,42,.9);gap:5px;white-space:nowrap;}
-.act.wide .ic{width:13px;height:13px;color:#fcd34d;}
+/* 정산(wide) 버튼 바탕은 민트색 — 진한 글씨 #0f172a 로 대비 7:1 이상(2026-11-29 카일 요청) */
+.act.wide{grid-column:1/3;padding:11px 6px;font-size:12px;background:linear-gradient(135deg,#5eead4,#2dd4bf 55%,#14b8a6);color:#0f172a;border-color:#2dd4bf;box-shadow:0 6px 14px -10px rgba(13,148,136,.9);gap:5px;white-space:nowrap;}
+.act.wide .ic{width:13px;height:13px;color:#0f766e;}
+.act.wide:active{background:linear-gradient(135deg,#2dd4bf,#14b8a6);}
 .act.info{grid-column:3/4;padding:11px 3px;font-size:11.5px;gap:3px;background:#fff;color:#0f172a;border-color:#cbd5e1;box-shadow:none;white-space:nowrap;}
 .act.info .em{font-size:12px;line-height:1;}
 .ic-amber{color:var(--amber);} .ic-emerald{color:var(--emerald);} .ic-blue{color:var(--blue);}
@@ -617,7 +619,7 @@ body.pwa-bar{padding-bottom:76px;}
     </div>
     <div class="sh-b">
       <div class="inst-top">
-        <img class="inst-ico" src="icons/icon-192.png?v=20261129b" alt="">
+        <img class="inst-ico" src="icons/icon-192.png?v=20261129c" alt="">
         <div class="inst-name"><b>도시락 관리</b><span id="instState">설치 상태 확인 중…</span></div>
       </div>
       <button class="btn solid inst-go" id="instGo" data-pwa="install" hidden>📲 앱 설치</button>
@@ -648,11 +650,11 @@ body.pwa-bar{padding-bottom:76px;}
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script>/* 앱 버전 — sw.js 의 VERSION · version.json · 아래 ?v= 와 함께 올린다 */
-window.DS_APP_VERSION = "20261129b";
+window.DS_APP_VERSION = "20261129c";
 window.DS_ENV = { lsPrefix: "ds.", dbRoot: "board/dosirak" };
 </script>
-<script src="core.js?v=20261129b"></script>
-<script src="pwa.js?v=20261129b"></script>
-<script src="app.js?v=20261129b"></script>
+<script src="core.js?v=20261129c"></script>
+<script src="pwa.js?v=20261129c"></script>
+<script src="app.js?v=20261129c"></script>
 </body>
 </html>

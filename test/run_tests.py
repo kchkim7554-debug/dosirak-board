@@ -232,6 +232,11 @@ for bid in ["viewInfo", "infoList", "infoCount", "infoFoot", "addInfo",
 ok("관련 정보 화면 제목", 'id="viewInfo"' in html and "용기·가격 안내" in html)
 ok("관련 정보 버튼은 정산 버튼과 같은 줄(높이 유지)",
    ".act.wide{grid-column:1/3" in html and ".act.info{grid-column:3/4" in html)
+# 2026-11-29 카일 요청 — 정산 버튼 바탕을 민트색으로(네이비 → 민트, 진한 글씨)
+_wide = re.search(r"\.act\.wide\{([^}]*)\}", html).group(1)
+ok("정산 버튼 민트색 바탕", all(c in _wide for c in ("#5eead4", "#2dd4bf", "#14b8a6")))
+ok("정산 버튼 진한 글씨(#0f172a)", "color:#0f172a" in _wide and "color:#fff" not in _wide)
+ok("네이비 그라데이션 제거", "#0f172a,#1e293b" not in _wide)
 ok("관련 정보 이미지 정보 심볼", 'id="i-info"' in html)
 ok("정산 표 그리드 5칸", "grid-template-columns:26% 18% 20% 20% 16%" in html)
 ok("모달 스크롤 잠금 CSS", "html.lock,body.lock{overflow:hidden" in html)
