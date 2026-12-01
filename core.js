@@ -313,6 +313,55 @@ var DS_CORE = (function () {
     return seen ? min - 1 : 1;
   }
 
+  /* ---------- 새 항목 알림(빨간 점) ---------- */
+  /* 마지막으로 열어 본 상태와 지금 상태를 견주기 위한 지문.
+     n = 항목 수, ts = 가장 최근 시각, sig = 항목 id·시각을 늘어놓은 문자열.
+     새 글이 올라오거나 글이 고쳐지면 sig 가 달라지므로 하나도 놓치지 않는다. */
+  function infoReadMark(list) {
+    var parts = [], n = 0, ts = 0;
+    (list || []).forEach(function (it) {
+      if (!it || !it.id) return;
+      n++;
+      var t = Math.max(+it.updatedAt || 0, +it.at || 0);
+      if (t > ts) ts = t;
+      parts.push(it.id + ":" + t);
+    });
+    parts.sort();
+    return { n: n, ts: ts, sig: parts.join("|") };
+  }
+
+  /* 정산 행의 사진 시각(옛 데이터는 updatedAt 이 없을 수 있어 대신 쓴다) */
+  function docMs(d) {
+    if (!d) return 0;
+    var v = (typeof d === "object") ? d.at : d;
+    var t = Date.parse(String(v || ""));
+    return isNaN(t) ? 0 : t;
+  }
+
+  /* 정산(settlements) 노드 전체 → 미확인 판정용 지문 */
+  function settleReadMark(settles) {
+    var parts = [], n = 0, ts = 0;
+    Object.keys(settles || {}).sort().forEach(function (ym) {
+      var r = settles[ym];
+      if (!r || typeof r !== "object") return;
+      var t = +r.updatedAt || 0;
+      if (!t) t = Math.max(docMs(r.invoice), docMs(r.receipt), 0);
+      n++;
+      if (t > ts) ts = t;
+      parts.push([ym, t, r.collectDate || "", r.remitDate || "", r.memo || "",
+        (r.invoice && r.invoice.img) ? "i" : "", (r.receipt && r.receipt.img) ? "r" : ""].join(":"));
+    });
+    return { n: n, ts: ts, sig: parts.join("|") };
+  }
+
+  /* 저장해 둔 지문(prev)과 지금 상태(cur) → 빨간 점을 보일지 */
+  function hasUnread(prev, cur) {
+    if (!cur || !cur.n) return false;                       /* 등록된 글이 없으면 점 없음 */
+    if (!prev || typeof prev !== "object" || !prev.sig) return true;  /* 처음 여는 기기 — 한 번은 보여 준다 */
+    if (String(cur.sig) !== String(prev.sig)) return true;   /* 새 글 · 수정 · 삭제 */
+    return (+cur.ts || 0) > (+prev.ts || 0);                 /* 지문이 같아도 더 최신이면 */
+  }
+
   /* 사진(base64 data URL)의 대략 크기 */
   function dataUrlBytes(url) {
     var s = String(url || "");
@@ -346,6 +395,7 @@ var DS_CORE = (function () {
     docInfo: docInfo, settleRow: settleRow, monthList: monthList,
     settleState: settleState, settleStateLabel: settleStateLabel,
     infoItem: infoItem, infoList: infoList, infoWhen: infoWhen, infoTopSort: infoTopSort,
+    infoReadMark: infoReadMark, settleReadMark: settleReadMark, hasUnread: hasUnread,
     dataUrlBytes: dataUrlBytes, fitSize: fitSize
   };
   if (typeof globalThis !== "undefined") { try { globalThis.__dsCore = API; } catch (e) {} }

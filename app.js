@@ -263,6 +263,45 @@ var App = (function () {
     render();
   }
 
+  /* ---------- 새 항목 빨간 점(unread) ---------- */
+  /* 이 기기에서 [관련 정보]·[거래명세서, 정산 결과]를 마지막으로 열어 본 상태를
+     localStorage 에 남기고, 그 뒤로 새 글·수정이 있으면 버튼 오른쪽 위에 빨간 점을 보여 준다.
+     키에 ROOT 를 넣어 ?sandbox=1 테스트 데이터와 실제 데이터가 서로의 점을 건드리지 않게 한다. */
+  var DOT_IDS = { info: "infoDot", settle: "settleDot" };
+  var DOT_LABEL = { info: "관련 정보", settle: "거래명세서, 도시락대금 정산 결과" };
+  function seenKey(kind) {
+    return LS + "seen." + kind + "." + String(ROOT).replace(/[^a-z0-9]+/gi, "_");
+  }
+  function readSeen(kind) {
+    try {
+      var v = JSON.parse(localStorage.getItem(seenKey(kind)) || "null");
+      return (v && typeof v === "object") ? v : null;
+    } catch (e) { return null; }
+  }
+  function writeSeen(kind, mark) {
+    try { localStorage.setItem(seenKey(kind), JSON.stringify(mark)); } catch (e) {}
+  }
+  function currentMark(kind) {
+    return kind === "settle" ? C.settleReadMark(S.settles) : C.infoReadMark(S.info);
+  }
+  /* 지금 그 화면을 보고 있으면 '확인함'으로 남긴다. 빈 목록은 남기지 않는다 —
+     아직 데이터가 오지 않은 상태로 덮어쓰면 지난번에 본 상태를 잊고 점이 다시 뜨기 때문이다. */
+  function syncDots() {
+    var here = S.view === "settle" ? "settle" : (S.view === "info" ? "info" : "");
+    ["info", "settle"].forEach(function (kind) {
+      var cur = currentMark(kind);
+      if (here === kind && cur.n > 0) writeSeen(kind, cur);
+      var on = C.hasUnread(here === kind ? cur : readSeen(kind), cur);
+      var el = $(DOT_IDS[kind]);
+      if (!el) return;
+      el.hidden = !on;
+      var btn = el.parentNode;
+      if (btn && btn.setAttribute) {
+        btn.setAttribute("aria-label", DOT_LABEL[kind] + (on ? " — 새 항목 있음" : ""));
+      }
+    });
+  }
+
   /* ---------- 렌더 ---------- */
   function render() {
     renderHeader();
@@ -272,6 +311,7 @@ var App = (function () {
     renderInfo();
     renderChip();
     setInfo();
+    syncDots();
   }
 
   function renderHeader() {
@@ -708,6 +748,7 @@ var App = (function () {
       box.innerHTML = '<div class="inf-empty">아직 등록된 관련 정보가 없습니다.' +
         (S.admin ? "<br>[관련 정보 추가]로 첫 항목을 올려 보세요." : "") + "</div>";
       if (foot) foot.textContent = S.admin ? "" : "관리자만 추가·수정할 수 있습니다";
+      syncDots();
       return;
     }
     box.innerHTML = S.info.map(infoCardHtml).join("");
@@ -716,6 +757,7 @@ var App = (function () {
         ? "카드의 [수정]으로 고치고 [삭제]로 지울 수 있습니다"
         : "관리자만 추가·수정할 수 있습니다");
     }
+    syncDots();   /* 관련 정보 화면을 보고 있으면 빨간 점을 지운다(실시간 수신 포함) */
   }
 
   function infoCardHtml(it) {
@@ -1095,7 +1137,7 @@ var App = (function () {
     openList: openList,
     openInfoSheet: openInfoSheet,
     renderInfo: renderInfo,
-    go: go, render: render,
+    go: go, render: render, syncDots: syncDots,
     settleFormHtml: settleFormHtml,
     infoFormHtml: infoFormHtml
   };

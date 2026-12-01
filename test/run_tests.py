@@ -20,6 +20,7 @@ import json
 import os
 import re
 import sys
+from datetime import datetime, timezone
 
 try:
     import quickjs
@@ -287,8 +288,10 @@ else:
 ok("소스에 비밀번호 같은 리터럴 없음",
    not re.search(r'(password|passwd|pw)\s*[:=]\s*["\'][^"\']{4,}["\']', appjs, re.I))
 saves = re.findall(r'localStorage\.setItem\(([^;]+);', appjs)
-ok("입력값은 기기에 저장하지 않음(세션 플래그만)",
-   bool(saves) and all(('"admin"' in s) or ("demoRecords" in s) for s in saves), saves)
+ok("입력값은 기기에 저장하지 않음(세션·확인 표시만)",
+   bool(saves) and all(('"admin"' in s) or ("demoRecords" in s) or ("seenKey(" in s) for s in saves), saves)
+ok("새 글 확인 표시는 기기 안에만(시각·지문)",
+   'localStorage.setItem(seenKey(kind), JSON.stringify(mark))' in appjs)
 
 # ---------------------------------------------------------------- 8. 앱 문법 · 동작
 section("8. app.js · pwa.js 문법과 권한 흐름")
@@ -450,6 +453,94 @@ ok("pageshow(뒤로 가기·복귀) 때 잠금 재확인",
    'window.addEventListener("pageshow", function () { syncLock(); fitHeight(); })' in appjs)
 ok("화면 전환 때 맨 위로", "try { window.scrollTo(0, 0); } catch (e) {}" in appjs)
 ok("Admin 상태를 body.admin 클래스로", 'document.body.classList.toggle("admin", !!S.admin)' in appjs)
+
+# ---------------------------------------------------------------- 11. 새 항목 빨간 점
+section("11. 새 항목 빨간 점(unread) — 관련 정보 · 거래명세서/정산 결과")
+
+# 11-1. 지문 만들기(core.js)
+info_mark = [{"id": "a", "at": 1000, "updatedAt": 1500}, {"id": "b", "at": 2000, "updatedAt": 0}]
+info_mark_js = json.dumps(info_mark, ensure_ascii=False)
+eq("infoReadMark 항목 수", ctx.eval("C.infoReadMark(%s).n" % info_mark_js), 2)
+eq("infoReadMark 가장 최근 시각(at·updatedAt 중 큰 값)", ctx.eval("C.infoReadMark(%s).ts" % info_mark_js), 2000)
+eq("infoReadMark 지문(항목 id:시각)", ctx.eval("C.infoReadMark(%s).sig" % info_mark_js), "a:1500|b:2000")
+eq("infoReadMark 순서가 달라도 같은 지문",
+   ctx.eval("C.infoReadMark([%s, %s]).sig === C.infoReadMark([%s, %s]).sig"
+            % (json.dumps(info_mark[0], ensure_ascii=False), json.dumps(info_mark[1], ensure_ascii=False),
+               json.dumps(info_mark[1], ensure_ascii=False), json.dumps(info_mark[0], ensure_ascii=False))), True)
+eq("infoReadMark 빈 목록", ctx.eval("C.infoReadMark([]).n + '|' + C.infoReadMark([]).ts + '|' + C.infoReadMark([]).sig"), "0|0|")
+eq("infoReadMark 이상한 값 무시", ctx.eval("C.infoReadMark([null, 1, 'x']).n"), 0)
+
+settles_mark = {
+    "2026-11": {"updatedAt": 2000000000000, "collectDate": "2026-12-01",
+                "invoice": {"img": "data:image/jpeg;base64,AA", "at": "2026-12-01T06:55:53.752Z"}, "memo": ""},
+    "2026-10": {"remitDate": "2026-11-05", "memo": "완료",
+                "invoice": {"img": "data:image/jpeg;base64,BB", "at": "2026-01-02T00:00:00Z"},
+                "receipt": {"img": "data:image/jpeg;base64,CC", "at": "2026-01-03T00:00:00Z"}},
+}
+settles_js = json.dumps(settles_mark, ensure_ascii=False)
+eq("settleReadMark 월 수", ctx.eval("C.settleReadMark(%s).n" % settles_js), 2)
+eq("settleReadMark updatedAt 을 먼저 쓴다", ctx.eval("C.settleReadMark(%s).ts" % settles_js), 2000000000000)
+eq("settleReadMark 지문에 년월·수신일·사진",
+   ctx.eval("C.settleReadMark(%s).sig.indexOf('2026-11:2000000000000:2026-12-01') >= 0" % settles_js), True)
+eq("settleReadMark updatedAt 이 없으면 사진 시각으로",
+   ctx.eval("C.settleReadMark(%s).ts" % json.dumps({"2026-10": settles_mark["2026-10"]}, ensure_ascii=False)),
+   int(datetime(2026, 1, 3, tzinfo=timezone.utc).timestamp() * 1000))
+eq("settleReadMark 빈 노드", ctx.eval("C.settleReadMark({}).n + C.settleReadMark(null).n"), 0)
+eq("settleReadMark 메모가 달라지면 지문도 달라진다",
+   ctx.eval("C.settleReadMark({'2026-10':{memo:'A'}}).sig !== C.settleReadMark({'2026-10':{memo:'B'}}).sig"), True)
+
+# 11-2. 보일지 판정
+ok("처음 여는 기기 + 글이 있으면 점", ctx.eval("C.hasUnread(null, {n:1, ts:5, sig:'a:5'})") is True)
+ok("처음 여는 기기라도 글이 없으면 점 없음", ctx.eval("C.hasUnread(null, {n:0, ts:0, sig:''})") is False)
+ok("본 그대로면 점 없음",
+   ctx.eval("C.hasUnread({n:1, ts:5, sig:'a:5'}, {n:1, ts:5, sig:'a:5'})") is False)
+ok("새 글이 올라오면 점",
+   ctx.eval("C.hasUnread({n:1, ts:5, sig:'a:5'}, {n:2, ts:9, sig:'a:5|b:9'})") is True)
+ok("글이 고쳐지면 점",
+   ctx.eval("C.hasUnread({n:1, ts:5, sig:'a:5'}, {n:1, ts:9, sig:'a:9'})") is True)
+ok("지문이 같아도 더 최신이면 점",
+   ctx.eval("C.hasUnread({n:1, ts:5, sig:'a:5'}, {n:1, ts:9, sig:'a:5'})") is True)
+ok("깨진 저장 값은 처음처럼 본다",
+   ctx.eval("C.hasUnread('x', {n:1, ts:5, sig:'a:5'})") is True
+   and ctx.eval("C.hasUnread({n:1, ts:1}, {n:1, ts:5, sig:'a:5'})") is True)
+ok("글이 다 지워지면 점 없음(보여 줄 것이 없다)",
+   ctx.eval("C.hasUnread({n:2, ts:9, sig:'a:5|b:9'}, {n:0, ts:0, sig:''})") is False)
+
+# 11-3. 화면 — 두 버튼 안에 빨간 점·같은 모양
+ok("[관련 정보] 버튼 안에 빨간 점 자리",
+   re.search(r'<button class="act info"[^>]*>.*?id="infoDot"', html) is not None)
+ok("[거래명세서·정산 결과] 버튼 안에 빨간 점 자리",
+   re.search(r'<button class="act wide"[^>]*>.*?id="settleDot"', html) is not None)
+ok("빨간 점은 처음엔 숨김(hidden)",
+   'id="infoDot" hidden' in html and 'id="settleDot" hidden' in html)
+_dot = re.search(r'\.act \.dot\{([^}]*)\}', html)
+ok("빨간 점 색 #ef4444", bool(_dot) and "background:#ef4444" in _dot.group(1))
+ok("빨간 점 흰 테두리 1.5px", bool(_dot) and "border:1.5px solid #fff" in _dot.group(1))
+ok("빨간 점 크기 8~10px", bool(_dot) and ("width:9px" in _dot.group(1) or "width:10px" in _dot.group(1)))
+ok("빨간 점은 버튼 오른쪽 위·둥근 모양",
+   bool(_dot) and "top:" in _dot.group(1) and "right:" in _dot.group(1)
+   and "border-radius:999px" in _dot.group(1))
+ok("점이 눌림을 막지 않음(pointer-events:none)", bool(_dot) and "pointer-events:none" in _dot.group(1))
+ok("두 버튼 모두 위치 기준(position:relative)",
+   ".act.wide,.act.info{position:relative;}" in html)
+
+# 11-4. app.js — 열어 보면 지워지고, 새 글이면 다시 뜬다
+ok("확인 표시 함수(syncDots)", "function syncDots()" in appjs and "syncDots();" in appjs)
+ok("화면을 그릴 때마다 점 상태 갱신", appjs.split("function render() {")[1].split("}")[0].strip()
+   .endswith("syncDots();"), appjs.split("function render() {")[1].split("}")[0])
+ok("관련 정보·정산 화면을 보고 있으면 확인으로 저장",
+   'var here = S.view === "settle" ? "settle" : (S.view === "info" ? "info" : "");' in appjs
+   and "if (here === kind && cur.n > 0) writeSeen(kind, cur);" in appjs)
+ok("관련 정보 실시간 수신 때도 점 갱신", appjs.split("function renderInfo() {")[1]
+   .split("function infoCardHtml")[0].count("syncDots()") >= 2)
+ok("빨간 점 판정은 core.js(hasUnread)", "C.hasUnread(" in appjs and "C.infoReadMark(S.info)" in appjs
+   and "C.settleReadMark(S.settles)" in appjs)
+ok("확인 표시 키는 실제/테스트 데이터를 나눔(ROOT 포함)",
+   'return LS + "seen." + kind + "." + String(ROOT).replace(/[^a-z0-9]+/gi, "_");' in appjs)
+ok("정산 저장에 updatedAt 숫자", "updatedAt: Date.now()" in appjs)
+ok("관련 정보 저장에 at·updatedAt 숫자",
+   "at: isNew ? Date.now() : (e.at || Date.now())," in appjs and "updatedAt: Date.now()," in appjs)
+ok("점이 있으면 버튼 이름에 알림 표시(aria-label)", "— 새 항목 있음" in appjs)
 
 # ---------------------------------------------------------------- 9. swift: 합계
 print("\n" + "=" * 62)
