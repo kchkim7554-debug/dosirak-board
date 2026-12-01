@@ -172,7 +172,7 @@ body.admin .acts{padding-right:58px;}
 .act.info .em{font-size:12px;line-height:1;}
 /* 새 항목 알림 빨간 점 — [관련 정보]·[거래명세서·정산 결과] 버튼 오른쪽 위(2026-12-01 카일 요청) */
 .act.wide,.act.info{position:relative;}
-.act .dot{position:absolute;top:4px;right:5px;width:10px;height:10px;border-radius:999px;background:#ef4444;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(239,68,68,.35),0 1px 3px rgba(239,68,68,.45);pointer-events:none;}
+.act .dot{position:absolute;top:4px;right:5px;width:12px;height:12px;border-radius:999px;background:#ef4444;border:2px solid #fff;box-shadow:0 0 0 1px rgba(239,68,68,.30),0 1px 3px rgba(239,68,68,.45);pointer-events:none;}
 .act .dot[hidden]{display:none;}
 .ic-amber{color:var(--amber);} .ic-emerald{color:var(--emerald);} .ic-blue{color:var(--blue);}
 
@@ -623,7 +623,7 @@ body.pwa-bar{padding-bottom:76px;}
     </div>
     <div class="sh-b">
       <div class="inst-top">
-        <img class="inst-ico" src="icons/icon-192.png?v=20261201a" alt="">
+        <img class="inst-ico" src="icons/icon-192.png?v=20261201b" alt="">
         <div class="inst-name"><b>도시락 관리</b><span id="instState">설치 상태 확인 중…</span></div>
       </div>
       <button class="btn solid inst-go" id="instGo" data-pwa="install" hidden>📲 앱 설치</button>
@@ -654,11 +654,11 @@ body.pwa-bar{padding-bottom:76px;}
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
 <script>/* 앱 버전 — sw.js 의 VERSION · version.json · 아래 ?v= 와 함께 올린다 */
-window.DS_APP_VERSION = "20261201a";
+window.DS_APP_VERSION = "20261201b";
 window.DS_ENV = { lsPrefix: "ds.", dbRoot: "board/dosirak" };
 </script>
-<script src="core.js?v=20261201a"></script>
-<script src="pwa.js?v=20261201a"></script>
-<script src="app.js?v=20261201a"></script>
+<script src="core.js?v=20261201b"></script>
+<script src="pwa.js?v=20261201b"></script>
+<script src="app.js?v=20261201b"></script>
 </body>
 </html>

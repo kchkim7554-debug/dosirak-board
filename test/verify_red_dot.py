@@ -83,7 +83,7 @@ def main():
 
         print("\n[1] 처음 여는 기기(저장 값 없음) — " + url)
         page.goto(url, wait_until="load")
-        page.wait_for_function("document.getElementById('sumMeals').textContent !== '0'", timeout=25000)
+        page.wait_for_function("document.querySelectorAll('#infoList .inf-card').length > 0", timeout=25000)
         page.wait_for_timeout(2500)   # 관련 정보·정산 실시간 수신까지
         d = dot_state(page)
         print("   ", json.dumps(d, ensure_ascii=False))
@@ -92,8 +92,9 @@ def main():
         for k in ("info", "settle"):
             g = d[k] or {}
             check("%s 점 색 #ef4444" % k, g.get("color") == "rgb(239, 68, 68)", g.get("color"))
-            check("%s 점 크기 8~10px" % k, 8 <= (g.get("w") or 0) <= 10 and g.get("w") == g.get("h"), g.get("w"))
-            check("%s 점 흰 테두리" % k, (g.get("border") or "").startswith("1.5px") and
+            check("%s 점 빨간 원 8~10px(전체 11~14px)" % k,
+                  11 <= (g.get("w") or 0) <= 14 and g.get("w") == g.get("h"), g.get("w"))
+            check("%s 점 흰 테두리 1.5~2px" % k, (g.get("border") or "").split(" ")[0] in ("1.5px", "2px") and
                   "255, 255, 255" in (g.get("border") or ""), g.get("border"))
             check("%s 점은 둥글고 버튼 안 오른쪽 위" % k,
                   g.get("radius", "").endswith("px") and float((g.get("radius") or "0px")[:-2]) >= 4
@@ -119,7 +120,7 @@ def main():
 
         print("\n[4] 새로 고쳐도 다시 뜨지 않음(새로 열기)")
         page.reload(wait_until="load")
-        page.wait_for_function("document.getElementById('sumMeals').textContent !== '0'", timeout=25000)
+        page.wait_for_function("document.querySelectorAll('#infoList .inf-card').length > 0", timeout=25000)
         page.wait_for_timeout(2500)
         d = dot_state(page)
         check("새로 열어도 점 없음(이미 확인한 상태 유지)",

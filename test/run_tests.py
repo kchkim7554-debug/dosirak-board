@@ -515,8 +515,9 @@ ok("빨간 점은 처음엔 숨김(hidden)",
    'id="infoDot" hidden' in html and 'id="settleDot" hidden' in html)
 _dot = re.search(r'\.act \.dot\{([^}]*)\}', html)
 ok("빨간 점 색 #ef4444", bool(_dot) and "background:#ef4444" in _dot.group(1))
-ok("빨간 점 흰 테두리 1.5px", bool(_dot) and "border:1.5px solid #fff" in _dot.group(1))
-ok("빨간 점 크기 8~10px", bool(_dot) and ("width:9px" in _dot.group(1) or "width:10px" in _dot.group(1)))
+ok("빨간 점 흰 테두리 2px", bool(_dot) and "border:2px solid #fff" in _dot.group(1))
+ok("빨간 점 크기 8~10px(테두리 2px 뺀 빨간 원 8px)", bool(_dot) and "width:12px" in _dot.group(1)
+   and "height:12px" in _dot.group(1))
 ok("빨간 점은 버튼 오른쪽 위·둥근 모양",
    bool(_dot) and "top:" in _dot.group(1) and "right:" in _dot.group(1)
    and "border-radius:999px" in _dot.group(1))
