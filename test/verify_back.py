@@ -246,6 +246,17 @@ def main():
         page2.wait_for_selector("#viewInfo", state="hidden", timeout=5000)
         check("뒤로가기 → 달력", page2.is_visible("#viewMain"), page2.url)
 
+        # ---- 8b. 주소 해시로 옮긴 칸(앱이 만든 칸이 아님) 위에서 창 열기 ----
+        print("\n[8b] 주소 해시로 옮긴 화면에서 창 → <")
+        page2.goto(BASE + "#/settle")
+        page2.wait_for_selector("#viewSettle:not([hidden])")
+        page2.click('[data-act="st-doc"]')
+        page2.wait_for_selector("#lightbox:not([hidden])")
+        page2.go_back()
+        page2.wait_for_timeout(600)
+        check("앱이 만든 칸이 아닌 기록 위에서도 < → 창만 닫힘",
+              page2.is_hidden("#lightbox") and page2.is_visible("#viewSettle"), page2.url)
+
         # ---- 9. 주소로 서브화면을 바로 연 경우 ----
         print("\n[9] #/settle 주소로 바로 열기 → <")
         ctx3, page3 = new_page(bro)

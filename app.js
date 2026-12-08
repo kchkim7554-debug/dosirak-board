@@ -124,8 +124,11 @@ var App = (function () {
   function onPop(ev) {
     var st = ev && ev.state;
     if (!st || typeof st !== "object" || typeof st.i !== "number") {
-      /* 이 앱이 만든 칸이 아니다 — 다른 문서로 넘어가는 중이니 화면은 그대로 둔다 */
+      /* 이 앱이 만들지 않은 칸 — 주소를 직접 바꿔 생긴 기록이거나 다른 문서에서 넘어온 기록이다.
+         지금 주소가 가리키는 보기로 맞추고 열린 시트는 닫는다(시트가 남은 채 굳지 않게). */
       NAV.i = 0;
+      var h = String(location.hash || "").replace(/^#\/?/, "");
+      navApply({ v: h === "settle" ? "settle" : (h === "info" ? "info" : "main"), ovs: [] });
       return;
     }
     NAV.i = st.i;
