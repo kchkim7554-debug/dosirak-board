@@ -61,20 +61,99 @@ var App = (function () {
   }
 
   /* ---------- 시트 · 스크롤 잠금 ---------- */
+  var OV_IDS = ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"];
+  var LOCK = { on: false, y: 0 };
+
+  /* ---------- 뒤로가기 ↔ 화면 (2026-12-08 카일 제보) ---------- */
+  /* 안드로이드 시스템 뒤로가기(<)가 앱을 나가 버리지 않고 '보던 화면으로' 돌아가게 한다.
+     보기(달력·정산·관련 정보)와 열린 시트를 한 덩어리로 묶어 히스토리 한 칸에 적어 두고,
+     popstate(뒤로가기·앞으로가기)가 오면 그 칸의 상태로 화면을 맞춘다.
+     앱 안의 닫기(✕·ESC·바깥 누름)와 헤더 < 도 history.back() 으로 같은 길을 되돌려
+     화면과 히스토리가 어긋나지 않는다 — 닫은 뒤 뒤로가기를 한 번 더 눌러야 하는 일이 없다. */
+  var NAV = { ovs: [], i: 0, quiet: false, applying: false };
+
+  function navHash() {
+    return S.view === "settle" ? "#/settle" : (S.view === "info" ? "#/info" : "#/");
+  }
+  function navUrl() {
+    try { return location.pathname + location.search + navHash(); } catch (e) { return navHash(); }
+  }
+  /* 지금 화면을 히스토리 칸에 적을 모양으로 — 보기 + 열린 시트(맨 끝이 맨 위) + 칸 번호 */
+  function navState() { return { v: S.view, ovs: NAV.ovs.slice(), i: NAV.i }; }
+  /* push=true 면 새 칸(앞으로 가기), false 면 지금 칸의 상태만 고친다 */
+  function navWrite(push) {
+    if (NAV.quiet || NAV.applying) return;
+    if (push) NAV.i++;
+    try {
+      if (push) history.pushState(navState(), "", navUrl());
+      else history.replaceState(navState(), "", navUrl());
+    } catch (e) {}
+  }
+  /* 앱이 쌓은 칸이 남아 있으면 한 칸 되돌린다 — 화면은 popstate(navApply)가 맞춘다 */
+  function navBack() {
+    if (NAV.i > 0) {
+      try { history.back(); return true; } catch (e) {}
+    }
+    return false;
+  }
+  function navDrop(id) {
+    var i = NAV.ovs.indexOf(id);
+    if (i >= 0) NAV.ovs.splice(i, 1);
+  }
+  /* 히스토리 칸의 상태로 화면 맞추기 — 뒤로가기·앞으로가기 모두 이 함수만 쓴다(멱등) */
+  function navApply(st) {
+    st = (st && typeof st === "object") ? st : {};
+    var view = st.v === "settle" ? "settle" : (st.v === "info" ? "info" : "main");
+    var want = [];
+    (Array.isArray(st.ovs) ? st.ovs : []).forEach(function (id) {
+      if (OV_IDS.indexOf(id) >= 0 && want.indexOf(id) < 0) want.push(id);
+    });
+    NAV.applying = true;
+    NAV.ovs = want;
+    OV_IDS.forEach(function (id) {
+      var el = $(id);
+      if (el && el.hidden !== (want.indexOf(id) < 0)) el.hidden = want.indexOf(id) < 0;
+    });
+    var changed = S.view !== view;
+    S.view = view;
+    /* 보기가 바뀔 때만 맨 위로 — 시트만 닫힐 때는 보던 자리를 그대로 둔다 */
+    if (changed) { applyView(); render(); }
+    NAV.applying = false;
+    syncLock();
+  }
+  function onPop(ev) {
+    var st = ev && ev.state;
+    if (!st || typeof st !== "object" || typeof st.i !== "number") {
+      /* 이 앱이 만든 칸이 아니다 — 다른 문서로 넘어가는 중이니 화면은 그대로 둔다 */
+      NAV.i = 0;
+      return;
+    }
+    NAV.i = st.i;
+    navApply(st);
+  }
+
   function openOv(id) {
     var el = $(id);
     if (!el) return;
+    var top = NAV.ovs.length ? NAV.ovs[NAV.ovs.length - 1] : "";
     el.hidden = false;
+    if (NAV.ovs.indexOf(id) >= 0) navDrop(id);   /* 이미 있으면 맨 위로 올린다 */
+    NAV.ovs.push(id);
+    navWrite(top !== id);                        /* 새로 연 시트 = 히스토리 한 칸 */
     syncLock();
   }
   function closeOv(id) {
     var el = $(id);
     if (!el) return;
+    var open = NAV.ovs.indexOf(id) >= 0;
+    if (!open) { el.hidden = true; syncLock(); return; }
     el.hidden = true;
+    navDrop(id);
+    /* 앱 안에서 닫았다 — 쌓아 둔 히스토리 한 칸도 같이 되돌린다(없으면 지금 칸만 고친다) */
+    if (!NAV.quiet && !NAV.applying && navBack()) { syncLock(); return; }
+    navWrite(false);
     syncLock();
   }
-  var OV_IDS = ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"];
-  var LOCK = { on: false, y: 0 };
   /* 시트가 하나라도 열려 있으면 뒤 화면을 잠그고, 다 닫혔으면 반드시 풀어 준다.
      (잠금이 남으면 .lock 의 overflow:hidden/position:fixed 때문에 화면이 통째로 굳는다) */
   function syncLock() {
@@ -167,12 +246,23 @@ var App = (function () {
     }
     S.admin = true;
     saveSession();
-    closeOv("ovAdmin");
     renderChip();
     toast("관리자로 인증되었습니다");
     var p = S.pending; S.pending = null;
-    if (p) setTimeout(p, 80);
-    else render();
+    if (p) {
+      /* 인증 시트 자리를 이어 열 시트가 그대로 물려받는다 — 히스토리 칸을 하나만 쓰도록
+         '닫기'와 '열기'를 한 번에 처리한다(닫았다 열면 뒤로가기 기록이 두 칸 어긋난다). */
+      NAV.quiet = true;
+      closeOv("ovAdmin");
+      NAV.quiet = false;
+      setTimeout(function () {
+        NAV.quiet = true;
+        try { p(); } finally { NAV.quiet = false; navWrite(false); }
+      }, 80);
+    } else {
+      closeOv("ovAdmin");   /* 그냥 닫기 — 히스토리 한 칸도 같이 되돌린다 */
+      render();
+    }
   }
 
   /* ---------- Firebase ---------- */
@@ -937,11 +1027,23 @@ var App = (function () {
     try { window.scrollTo(0, 0); } catch (e) {}   /* 화면을 바꾸면 그 화면 맨 위부터 */
   }
   function go(view) {
+    view = view === "settle" ? "settle" : (view === "info" ? "info" : "main");
+    var changed = S.view !== view;
     S.view = view;
     applyView();
-    var want = view === "settle" ? "#/settle" : (view === "info" ? "#/info" : "#/");
-    if ((location.hash || "#/") !== want) { try { location.hash = want; } catch (e) {} }
     render();
+    navWrite(changed);   /* 화면이 바뀌면 히스토리 한 칸 — 뒤로가기로 돌아올 수 있게 */
+  }
+  /* 앱 안의 '뒤로' — 열린 시트를 먼저, 없으면 보기를 한 단계 되돌린다 */
+  function goBack() {
+    var top = NAV.ovs.length ? NAV.ovs[NAV.ovs.length - 1] : "";
+    if (top) { closeOv(top); return; }
+    if (S.view === "main") return;
+    if (navBack()) return;                  /* popstate 가 달력으로 되돌린다 */
+    S.view = "main";
+    applyView();
+    render();
+    navWrite(false);                        /* 되돌릴 칸이 없으면(주소로 바로 연 화면) 지금 칸만 */
   }
   function route() {
     var h = String(location.hash || "").replace(/^#\/?/, "");
@@ -1009,7 +1111,13 @@ var App = (function () {
           closeOv("setSheet");
           toast("관리자에서 나왔습니다 — 조회 화면입니다");
           render();
-        } else { closeOv("setSheet"); openAdminSheet(null); }
+        } else {
+          /* 설정 시트 → 인증 시트: 한 칸을 갈아 끼운다(뒤로가기 기록이 어긋나지 않게) */
+          NAV.quiet = true;
+          try { closeOv("setSheet"); openAdminSheet(null); }
+          finally { NAV.quiet = false; }
+          navWrite(false);
+        }
       }
       else if (act === "reload") { reloadData(); }
     });
@@ -1024,7 +1132,7 @@ var App = (function () {
     });
 
     $("navPrev").addEventListener("click", function () {
-      if (S.view !== "main") { go("main"); return; }
+      if (S.view !== "main" || NAV.ovs.length) { goBack(); return; }
       S.ym = C.shiftYm(S.ym, -1);
       render();
     });
@@ -1055,6 +1163,8 @@ var App = (function () {
       });
     });
     window.addEventListener("hashchange", route);
+    /* 안드로이드 시스템 뒤로가기(<) — 앱을 나가지 않고 보던 화면으로 */
+    window.addEventListener("popstate", onPop);
     /* 화면 회전·주소창 표시/숨김처럼 보이는 높이가 바뀔 때 다시 맞춘다 */
     window.addEventListener("resize", fitHeight);
     window.addEventListener("orientationchange", fitHeight);
@@ -1107,7 +1217,24 @@ var App = (function () {
     bind();
     fitHeight();
     renderChip();
-    if (window.location.hash) route(); else render();
+    /* 히스토리의 기준 칸 — 여기에 지금 화면 상태를 적어 둔다 */
+    NAV.i = 0;
+    NAV.ovs = [];
+    var deep = String(window.location.hash || "");
+    var deepView = /^#\/settle$/.test(deep) ? "settle" : (/^#\/info$/.test(deep) ? "info" : "");
+    if (deepView) {
+      /* 주소로 서브화면을 바로 열었다 — 뒤로가기 한 번이면 달력으로 오도록 그 앞 칸을 심는다
+         (주소를 먼저 읽어 두고 바꾸다 — replaceState 가 해시를 바꾸면 다시 읽을 수 없다) */
+      S.view = deepView;
+      applyView();
+      render();
+      try { history.replaceState({ v: "main", ovs: [], i: 0 }, "", location.pathname + location.search + "#/"); } catch (e) {}
+      NAV.i = 1;
+      try { history.pushState(navState(), "", navUrl()); } catch (e) {}
+    } else {
+      try { history.replaceState({ v: "main", ovs: [], i: 0 }, "", navUrl()); } catch (e) {}
+      if (deep) route(); else render();
+    }
     startFirebase();
   }
 
@@ -1138,6 +1265,8 @@ var App = (function () {
     openInfoSheet: openInfoSheet,
     renderInfo: renderInfo,
     go: go, render: render, syncDots: syncDots,
+    goBack: goBack,
+    nav: function () { return { i: NAV.i, ovs: NAV.ovs.slice() }; },
     settleFormHtml: settleFormHtml,
     infoFormHtml: infoFormHtml
   };

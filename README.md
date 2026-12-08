@@ -97,6 +97,30 @@
 - **언제 사라지나**: 버튼을 눌러 그 화면이 열리는 순간(`render()` → `syncDots()`).
   열어 둔 채로 새 글이 들어와도 보고 있으므로 바로 확인 처리됩니다.
 
+### 안드로이드 뒤로가기(<) (2026-12-08)
+
+카일 제보 **"이걸(시스템 <) 누르면 뒤 화면 작동되게 · 해당 화면만 나오도록"** 로 고친 부분입니다.
+
+- **증상**: 리스트·정산·관련 정보를 열었다가 폰 하단 바의 **뒤로가기(<)** 를 누르면 보던 화면으로
+  돌아가지 않고 **앱이 통째로 꺼졌습니다**. 리스트·사진 팝업·입력 시트는 히스토리에 아무 흔적을
+  남기지 않았고(`app.js` 에 `history` 사용이 전혀 없었음), 정산·관련 정보 화면만 주소 해시(`#/settle`·
+  `#/info`)에 기대고 있었습니다.
+- **수정**: 보기(달력·정산·관련 정보)와 **열린 시트**를 한 덩어리로 묶어 **히스토리 한 칸**에 적어 두고
+  (`navState` → `pushState`), `popstate`(뒤로가기·앞으로가기)가 오면 그 칸의 상태로 화면을 맞춥니다
+  (`navApply`). 그래서 ① 리스트를 열고 < 를 누르면 **시트만 닫히고 달력이 그대로** ② 정산 화면에서
+  사진이나 월 칸 시트를 열었다 닫으면 **정산 화면에 그대로** ③ 한 번 더 누르면 달력 ④ 달력에서
+  누르면 앱이 닫힙니다(정상).
+- **닫기 버튼도 같은 길로**: 화면 안의 `✕`·`ESC`·바깥 누름, 헤더 `<` 는 `history.back()` 으로
+  같은 칸을 되돌립니다(`closeOv`·`goBack`). 그래서 ✕ 로 닫은 뒤 뒤로가기를 눌렀을 때
+  "아무 일도 안 일어나는" 빈 칸이 남지 않습니다.
+- **시트 갈아 끼우기**: 설정 → `관리자 인증`, 인증 → 신청했던 시트는 **히스토리 한 칸만** 씁니다
+  (닫았다 열면 기록이 두 칸 어긋나 뒤로가기가 엉뚱한 시트를 되살립니다). `NAV.quiet` + `replaceState`.
+- **주소로 바로 연 경우**: `…/dosirak-board/#/settle` 로 열어도 그 앞에 달력 칸을 심어 두어
+  뒤로가기 한 번이면 달력으로 옵니다.
+- **확인**: `python3 test/verify_back.py` — playwright `page.go_back()`(안드로이드 < 와 같은 이동)으로
+  리스트 3종 · 정산 · 월 칸 시트 · ＋ 시트 · 날짜 칸 · 사진 팝업 · 관련 정보 카드 · ✕ 닫기 ·
+  헤더 < · 설정→인증 · `#/settle` 직접 열기를 모두 확인합니다(2026-12-08 전체 통과).
+
 ## PWA — 홈 화면 설치 · 새 버전 업데이트
 
 - `manifest.json`(이름 `도시락 관리`, 아이콘 `icons/`) + `sw.js`(캐시 없는 패스스루: 항상 최신 파일)
@@ -131,19 +155,20 @@
 
 1. `index.html` 의 `DS_APP_VERSION` 과 `?v=`, `pwa.js` 의 `FALLBACK_VERSION`, `sw.js` 의 `VERSION`,
    `version.json` 의 `version`, `manifest.json` 아이콘 `?v=` 를 **같은 값**으로 올립니다(예: `20261128e`).
-2. `python3 test/run_tests.py` → 280개 항목 통과 확인.
+2. `python3 test/run_tests.py` → 294개 항목 통과 확인.
 3. `git add -A && git commit -m "…" && git push`
 4. GitHub Pages(`main` 브랜치 `/root`, Actions 빌드)가 자동 배포 → 폰에서 앱을 다시 열면 `지금 업데이트` 배너.
 
 ## 검사
 
 ```bash
-python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 280개
+python3 test/run_tests.py        # 단위 테스트(QuickJS, Node 불필요) — 294개
 DOSIRAK_PW='…' python3 test/run_tests.py    # 암호 해시 대조까지(평문은 저장하지 않음)
 python3 seed_dosirak.py --dry    # 초기 데이터 미리보기
 python3 seed_info.py --dry       # 관련 정보 5건 사진 압축 크기 미리보기
 python3 seed_info.py --sandbox   # 관련 정보를 sandbox 경로로만 올리기
 python3 test/verify_red_dot.py sandbox   # 새 항목 빨간 점(점 표시→확인→새 글→원복)
+python3 test/verify_back.py             # 안드로이드 뒤로가기(<) — 시트·화면 되돌리기
 python3 icons/gen_icons.py       # 아이콘 다시 그리기
 ```
 
@@ -165,4 +190,4 @@ python3 icons/gen_icons.py       # 아이콘 다시 그리기
 | `icons/` | 앱 아이콘 — 게시판 관리와 같은 어두운 네이비 톤 + 도시락 통 심볼 + '도시락 / 관리' 글씨, `gen_icons.py` 로 생성 |
 | `seed_dosirak.py` | 10·11월 식수 초기 데이터 |
 | `seed_info.py` | 관련 정보 5건(용기·가격·전단지·결산) 사진 압축 + 업로드 |
-| `test/` | 단위 테스트 · 화면 검증 · 빨간 점 검증 · 배포 주소 검증 |
+| `test/` | 단위 테스트 · 화면 검증 · 빨간 점 검증 · 뒤로가기 검증 · 배포 주소 검증 |

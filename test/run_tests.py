@@ -14,6 +14,7 @@
   6. 관리자 암호 해시(평문 미포함) 확인
   7. app.js · pwa.js 문법 검사
   8. 관련 정보 권한(관리자만 등록·수정·삭제)·경로(/info)
+ 12. 안드로이드 뒤로가기(<) — 히스토리 연동(시트·화면 되돌리기)
 """
 import hashlib
 import json
@@ -542,6 +543,42 @@ ok("정산 저장에 updatedAt 숫자", "updatedAt: Date.now()" in appjs)
 ok("관련 정보 저장에 at·updatedAt 숫자",
    "at: isNew ? Date.now() : (e.at || Date.now())," in appjs and "updatedAt: Date.now()," in appjs)
 ok("점이 있으면 버튼 이름에 알림 표시(aria-label)", "— 새 항목 있음" in appjs)
+
+# ---------------------------------------------------------------- 12. 뒤로가기
+section("12. 안드로이드 뒤로가기(<) — 앱을 나가지 않고 보던 화면으로 (2026-12-08 카일 제보)")
+
+ok("히스토리 상태(보기 + 열린 시트 + 칸 번호)",
+   'var NAV = { ovs: [], i: 0, quiet: false, applying: false };' in appjs and
+   'function navState() { return { v: S.view, ovs: NAV.ovs.slice(), i: NAV.i }; }' in appjs)
+ok("시트를 열면 히스토리 한 칸(pushState)",
+   'if (push) history.pushState(navState(), "", navUrl());' in appjs and
+   'navWrite(top !== id);' in appjs)
+ok("시트를 앱 안에서 닫으면 history.back()",
+   'if (!NAV.quiet && !NAV.applying && navBack()) { syncLock(); return; }' in appjs)
+ok("history.back() 은 한 곳(navBack)에서만",
+   appjs.count("history.back();") == 1 and "function navBack()" in appjs)
+ok("popstate 수신 — 시스템 뒤로가기",
+   'window.addEventListener("popstate", onPop);' in appjs and "function onPop(ev)" in appjs)
+ok("뒤로가기 때 그 칸의 상태로 화면 맞춤",
+   "function navApply(st)" in appjs and "OV_IDS.forEach(function (id) {" in appjs
+   and "if (changed) { applyView(); render(); }" in appjs)
+ok("보기 전환도 히스토리에 쌓임",
+   "function go(view) {" in appjs and "navWrite(changed);" in appjs)
+ok("헤더 < 는 히스토리를 되돌림",
+   "function goBack()" in appjs and 'if (S.view !== "main" || NAV.ovs.length) { goBack(); return; }' in appjs)
+ok("첫 칸에 기준 상태 기록",
+   'history.replaceState({ v: "main", ovs: [], i: 0 }, "", navUrl());' in appjs)
+ok("주소로 연 서브화면도 뒤로가기 한 번이면 달력",
+   'var deepView = /^#\\/settle$/.test(deep)' in appjs and
+   'history.replaceState({ v: "main", ovs: [], i: 0 }, "", location.pathname + location.search + "#/");' in appjs)
+ok("설정 → 관리자 인증은 히스토리 한 칸만 씀(갈아 끼우기)",
+   "NAV.quiet = true;" in appjs and "navWrite(false);" in appjs)
+ok("열린 시트 9종 모두 히스토리 관리 대상",
+   all(('"' + i + '"') in re.search(r'var OV_IDS = \[(.*?)\];', appjs, re.S).group(1)
+       for i in ["ovList", "ovMeal", "ovSettle", "ovInfo", "ovInfoView", "ovAdmin", "setSheet", "ovInstall", "lightbox"]))
+ok("버전 설명에 뒤로가기 수정 안내",
+   "뒤로가기" in json.loads(read("version.json")).get("notes", ""))
+ok("뒤로가기 검증 스크립트", os.path.exists(os.path.join(ROOT, "test/verify_back.py")))
 
 # ---------------------------------------------------------------- 9. swift: 합계
 print("\n" + "=" * 62)
